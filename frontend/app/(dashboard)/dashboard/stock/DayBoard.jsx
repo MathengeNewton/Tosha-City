@@ -175,6 +175,7 @@ function FlowBar({ parts, total }) {
 }
 
 const LEGEND = [
+  { label: "Opening", className: "bg-cyan-500" },
   { label: "Sold", className: "bg-blue-600" },
   { label: "Into kitchen", className: "bg-indigo-300" },
   { label: "Shared", className: "bg-slate-400" },
@@ -184,7 +185,7 @@ const LEGEND = [
 
 function cell(value, unit) {
   if (value === null || value === undefined) return <span className="text-gray-300">—</span>;
-  if (Number(value) === 0) return <span className="text-gray-300">0</span>;
+  if (Number(value) === 0) return <span className="text-gray-300">—</span>;
   return (
     <span>
       {fmt(value)}
@@ -193,9 +194,19 @@ function cell(value, unit) {
   );
 }
 
+function openingOf(r) {
+  if (r.opening != null) return Number(r.opening);
+  // Compat if an older API only sent merged start.
+  return Number(r.start || 0) - Number(r.incoming || 0);
+}
+
+function incomingOf(r) {
+  return Number(r.incoming || 0);
+}
+
 /**
  * Every product in this session, one row each in its own unit.
- * Read left to right: what came in, where it went, what is left.
+ * Read left to right: opening, incoming, where it went, what is left.
  */
 export function ProductFlow({ flow, productionRuns = [] }) {
   const { madeFrom, wentInto } = useMemo(() => {
@@ -225,43 +236,70 @@ export function ProductFlow({ flow, productionRuns = [] }) {
 
   if (!flow?.rows) return null;
   const showMoney = flow.summary?.revenue !== undefined;
+  const colCount = showMoney ? 11 : 10;
 
-  const kitchen = flow.rows.filter((r) => r.lane === "KITCHEN" && (Number(r.made) > 0 || Number(r.sold) > 0));
-  const notCooked = flow.rows.filter((r) => r.lane === "KITCHEN" && !(Number(r.made) > 0 || Number(r.sold) > 0));
+  const hasActivity = (r) =>
+    [openingOf(r), incomingOf(r), r.made, r.toKitchen, r.sold, r.shared, r.wasted, r.adjusted, r.left].some(
+      (v) => Number(v) !== 0,
+    );
+
+  // Kitchen with any stock story — including morning leftovers before a batch.
+  const kitchen = flow.rows.filter((r) => r.lane === "KITCHEN" && hasActivity(r) && Number(r.made) > 0);
+  const kitchenCarryIn = flow.rows.filter(
+    (r) =>
+      r.lane === "KITCHEN" &&
+      !(Number(r.made) > 0) &&
+      (Number(openingOf(r)) > 0 || Number(incomingOf(r)) > 0 || Number(r.sold) > 0 || Number(r.left) > 0),
+  );
+  const kitchenShown = [...kitchenCarryIn, ...kitchen];
+  const notCooked = flow.rows.filter(
+    (r) =>
+      r.lane === "KITCHEN" &&
+      !(Number(r.made) > 0 || Number(r.sold) > 0) &&
+      !(Number(openingOf(r)) > 0 || Number(incomingOf(r)) > 0),
+  );
   const counter = flow.rows.filter(
     (r) =>
       r.lane === "COUNTER" &&
-      [r.start, r.toKitchen, r.sold, r.shared, r.wasted, r.adjusted].some((v) => Number(v) !== 0)
+      [openingOf(r), incomingOf(r), r.toKitchen, r.sold, r.shared, r.wasted, r.adjusted].some((v) => Number(v) !== 0),
   );
+
+  const shelfFromOpening = kitchenShown.filter((r) => Number(openingOf(r)) > 0 || Number(incomingOf(r)) > 0);
+  const counterCanCook = counter.filter((r) => Number(r.left) > 0);
 
   const header = (
     <tr className="text-left text-xs font-medium uppercase tracking-wide text-gray-500">
       <th className="px-3 py-2">Product</th>
-      <th className="px-3 py-2 text-right">Start</th>
-      <th className="px-3 py-2 text-right">To kitchen</th>
+      <th className="px-3 py-2 text-right">Opening</th>
+      <th className="px-3 py-2 text-right">Incoming</th>
+      <th className="px-3 py-2 text-right">Into kitchen</th>
       <th className="px-3 py-2 text-right">Made</th>
       <th className="px-3 py-2 text-right">Sold</th>
       <th className="px-3 py-2 text-right">Shared</th>
       <th className="px-3 py-2 text-right">Wasted</th>
       <th className="px-3 py-2 text-right">Left</th>
-      <th className="w-40 px-3 py-2">Where it went</th>
+      <th className="w-44 px-3 py-2">Story</th>
       {showMoney && <th className="px-3 py-2 text-right">Revenue</th>}
     </tr>
   );
 
   const groupRow = (title, hint) => (
     <tr className="bg-gray-50">
-      <td colSpan={showMoney ? 10 : 9} className="px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-gray-700">
+      <td colSpan={colCount} className="px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-gray-700">
         {title} <span className="ml-1 font-normal normal-case tracking-normal text-gray-500">{hint}</span>
       </td>
     </tr>
   );
 
   const kitchenRow = (r) => {
+    const opening = openingOf(r);
+    const incoming = incomingOf(r);
     const made = Number(r.made || 0);
     const left = Math.max(0, Number(r.left || 0));
-    const low = left > 0 && made > 0 && (left <= 2 || left <= made * 0.25);
+    const basis = opening + incoming + made;
+    const low = left > 0 && basis > 0 && (left <= 2 || left <= basis * 0.25);
     const from = [...(madeFrom.get(r.productId)?.values() || [])];
+    const barTotal = opening + incoming + made + Math.max(0, Number(r.adjusted || 0));
     return (
       <tr key={r.productId} className="align-top">
         <td className="px-3 py-2">
@@ -272,34 +310,48 @@ export function ProductFlow({ flow, productionRuns = [] }) {
             </span>
           )}
         </td>
-        <td className="px-3 py-2 text-right text-gray-300">—</td>
-        <td className="px-3 py-2 text-right text-gray-300">—</td>
-        <td className="px-3 py-2 text-right tabular-nums text-gray-900">{cell(made, r.unit)}</td>
+        <td className="px-3 py-2 text-right tabular-nums text-gray-900">{cell(opening, r.unit)}</td>
+        <td className="px-3 py-2 text-right tabular-nums text-gray-700">{cell(incoming)}</td>
+        <td className="px-3 py-2 text-right tabular-nums text-indigo-700">{cell(r.toKitchen)}</td>
+        <td className="px-3 py-2 text-right tabular-nums text-gray-900">{cell(made || null, r.unit)}</td>
         <td className="px-3 py-2 text-right tabular-nums text-gray-700">{cell(r.sold)}</td>
-        <td className="px-3 py-2 text-right text-gray-300">—</td>
+        <td className="px-3 py-2 text-right tabular-nums text-gray-700">{cell(r.shared)}</td>
         <td className="px-3 py-2 text-right tabular-nums text-gray-700">{cell(r.wasted)}</td>
-        <td className={`px-3 py-2 text-right font-semibold tabular-nums ${low ? "text-amber-700" : left <= 0 ? "text-red-700" : "text-gray-900"}`}>
-          {left <= 0 ? "Sold out" : fmt(left)}
+        <td
+          className={`px-3 py-2 text-right font-semibold tabular-nums ${low ? "text-amber-700" : left <= 0 ? "text-red-700" : "text-gray-900"}`}
+        >
+          {left <= 0 && made > 0 ? "Sold out" : fmt(left)}
         </td>
         <td className="px-3 py-2 pt-3">
           <FlowBar
-            total={made + Number(r.adjusted || 0)}
+            total={barTotal}
             parts={[
               { key: "sold", label: "Sold", value: Number(r.sold || 0), className: "bg-blue-600" },
+              { key: "kitchen", label: "Into kitchen", value: Number(r.toKitchen || 0), className: "bg-indigo-300" },
+              { key: "shared", label: "Shared", value: Number(r.shared || 0), className: "bg-slate-400" },
               { key: "wasted", label: "Wasted", value: Number(r.wasted || 0), className: "bg-red-400" },
-              { key: "left", label: "Left", value: left, className: "bg-emerald-500" },
+              {
+                key: "left",
+                label: "Left",
+                value: left,
+                className: opening + incoming > 0 && made <= 0 ? "bg-cyan-500" : "bg-emerald-500",
+              },
             ]}
           />
         </td>
         {showMoney && (
-          <td className="px-3 py-2 text-right tabular-nums text-gray-700">{Number(r.revenue) > 0 ? kes(r.revenue) : ""}</td>
+          <td className="px-3 py-2 text-right tabular-nums text-gray-700">
+            {Number(r.revenue) > 0 ? kes(r.revenue) : ""}
+          </td>
         )}
       </tr>
     );
   };
 
   const counterRow = (r) => {
-    const start = Number(r.start || 0) + Math.max(0, Number(r.adjusted || 0));
+    const opening = openingOf(r);
+    const incoming = incomingOf(r);
+    const barTotal = opening + incoming + Math.max(0, Number(r.adjusted || 0));
     const into = [...(wentInto.get(r.productId) || [])];
     const byproduct = r.left === null;
     return (
@@ -310,19 +362,22 @@ export function ProductFlow({ flow, productionRuns = [] }) {
           {byproduct && <span className="block text-xs text-gray-500">sold from its parent&apos;s stock</span>}
           {r.sharedPool && !byproduct && <span className="block text-xs text-gray-400">all-branch stock</span>}
         </td>
-        <td className="px-3 py-2 text-right tabular-nums text-gray-900">{cell(r.start, r.unit)}</td>
+        <td className="px-3 py-2 text-right tabular-nums text-gray-900">{cell(opening, r.unit)}</td>
+        <td className="px-3 py-2 text-right tabular-nums text-gray-700">{cell(incoming)}</td>
         <td className="px-3 py-2 text-right tabular-nums text-indigo-700">{cell(r.toKitchen)}</td>
         <td className="px-3 py-2 text-right text-gray-300">—</td>
         <td className="px-3 py-2 text-right tabular-nums text-gray-700">{cell(r.sold)}</td>
         <td className="px-3 py-2 text-right tabular-nums text-gray-700">{cell(r.shared)}</td>
         <td className="px-3 py-2 text-right tabular-nums text-gray-700">{cell(r.wasted)}</td>
-        <td className={`px-3 py-2 text-right font-semibold tabular-nums ${Number(r.left) < 0 ? "text-red-700" : "text-gray-900"}`}>
+        <td
+          className={`px-3 py-2 text-right font-semibold tabular-nums ${Number(r.left) < 0 ? "text-red-700" : "text-gray-900"}`}
+        >
           {byproduct ? <span className="text-gray-300">—</span> : fmt(r.left)}
         </td>
         <td className="px-3 py-2 pt-3">
           {!byproduct && (
             <FlowBar
-              total={start}
+              total={barTotal}
               parts={[
                 { key: "sold", label: "Sold", value: Number(r.sold || 0), className: "bg-blue-600" },
                 { key: "kitchen", label: "Into kitchen", value: Number(r.toKitchen || 0), className: "bg-indigo-300" },
@@ -334,7 +389,9 @@ export function ProductFlow({ flow, productionRuns = [] }) {
           )}
         </td>
         {showMoney && (
-          <td className="px-3 py-2 text-right tabular-nums text-gray-700">{Number(r.revenue) > 0 ? kes(r.revenue) : ""}</td>
+          <td className="px-3 py-2 text-right tabular-nums text-gray-700">
+            {Number(r.revenue) > 0 ? kes(r.revenue) : ""}
+          </td>
         )}
       </tr>
     );
@@ -346,8 +403,8 @@ export function ProductFlow({ flow, productionRuns = [] }) {
         <div>
           <h3 className="text-base font-semibold text-gray-900">Where today&apos;s stock went</h3>
           <p className="text-xs text-gray-500">
-            One row per product, in its own unit. Counter stock comes in, some goes into the kitchen, the kitchen&apos;s
-            output is what the till sells.
+            Opening and deliveries first, then what was cooked or used, then what is left — one row per product in its
+            own unit.
           </p>
         </div>
         <div className="flex flex-wrap gap-3 text-xs text-gray-600">
@@ -359,20 +416,56 @@ export function ProductFlow({ flow, productionRuns = [] }) {
           ))}
         </div>
       </div>
+
+      {shelfFromOpening.length > 0 && (
+        <div className="border-b border-sky-100 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+          <p className="font-medium">Already on the shelf from opening</p>
+          <p className="mt-0.5 text-xs text-sky-800">
+            {shelfFromOpening
+              .map((r) => {
+                const parts = [];
+                if (Number(openingOf(r)) > 0) parts.push(`${fmt(openingOf(r))} ${r.unit} opening`);
+                if (Number(incomingOf(r)) > 0) parts.push(`${fmt(incomingOf(r))} ${r.unit} incoming`);
+                return `${r.name} (${parts.join(" · ")})`;
+              })
+              .join(" · ")}
+            . Included in Opening / Left below — sell as-is; no need to cook these again.
+          </p>
+        </div>
+      )}
+
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-gray-100 text-sm">
           <thead>{header}</thead>
           <tbody className="divide-y divide-gray-100">
-            {kitchen.length > 0 && groupRow("From the kitchen", "made / sold / left — the till's top lane")}
-            {kitchen.map(kitchenRow)}
-            {notCooked.length > 0 && (
+            {kitchenShown.length > 0 &&
+              groupRow("From the kitchen", "morning leftovers + today’s cook — the till’s top lane")}
+            {kitchenShown.map(kitchenRow)}
+            {(notCooked.length > 0 || counterCanCook.length > 0) && (
               <tr>
-                <td colSpan={showMoney ? 10 : 9} className="px-3 py-2 text-xs text-gray-500">
-                  Not cooked yet: {notCooked.map((r) => r.name).join(", ")}
+                <td colSpan={colCount} className="px-3 py-3">
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                    <p className="font-medium">Not cooked yet — can go through production</p>
+                    <p className="mt-0.5 text-amber-800">
+                      {notCooked.length > 0 && (
+                        <span>{notCooked.map((r) => r.name).join(", ")}</span>
+                      )}
+                      {notCooked.length > 0 && counterCanCook.length > 0 && <span> · </span>}
+                      {counterCanCook.length > 0 && (
+                        <span>
+                          Still on counter:{" "}
+                          {counterCanCook
+                            .map((r) => `${r.name} ${fmt(r.left)} ${r.unit}`)
+                            .join(", ")}
+                        </span>
+                      )}
+                    </p>
+                  </div>
                 </td>
               </tr>
             )}
-            {counter.length > 0 && groupRow("Counter", "opening + deliveries, and where they went")}
+            {counter.length > 0 &&
+              groupRow("Counter", "counted this morning · deliveries · some went into cook")}
             {counter.map(counterRow)}
           </tbody>
         </table>

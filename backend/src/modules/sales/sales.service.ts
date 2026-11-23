@@ -1157,9 +1157,9 @@ export class SalesService {
    * Products the till can sell right now. Branch-specific items must have quantity
    * in this session. All-branches items use stock from every open session, so a
    * cashier can sell soda recorded on the shop session.
-   * Prepared branch items use production output minus sales. Everything else uses
-   * opening + incoming, minus sales, wastage, byproduct sales, partner shares,
-   * kitchen issues, and production use.
+   * Prepared branch items use opening + incoming + production − sales.
+   * Everything else uses opening + incoming, minus sales, wastage, byproduct
+   * sales, partner shares, kitchen issues, and production use.
    */
   async getTillAvailability(sessionId: number, user: RequestUser) {
     const session = await this.stockSessionsService.findOne(sessionId);
@@ -1235,11 +1235,10 @@ export class SalesService {
   }
 
   /**
-   * Read-only picture of one session, one row per product in its own unit:
-   * where counter stock went (sold, into the kitchen, shared, wasted, left) and
-   * what the kitchen made from it (made, sold, left, batches).
-   * Kitchen "left" uses the till's formula scoped to this session; for shared-pool
-   * (branchScope ALL) items the till pools across open sessions, so it can differ.
+   * Read-only picture of one session, one row per product in its own unit.
+   * Opening and incoming are separate; Left is the person tally:
+   * opening + incoming + made + adjusted − sold − shared − into kitchen − waste.
+   * Shared-pool (branchScope ALL) till qty can still differ when pooled across sessions.
    */
   async getDayFlow(sessionId: number, user: RequestUser) {
     const session = await this.stockSessionsService.findOne(sessionId);
@@ -1320,17 +1319,19 @@ export class SalesService {
         const soldDirect = soldQty.get(id) || 0;
         const byproductSold = entryQty(id, StockEntryType.BYPRODUCT_SALE);
         const adjusted = entryQty(id, StockEntryType.ADJUSTMENT);
-        const start = entryQty(id, StockEntryType.OPENING) + entryQty(id, StockEntryType.INCOMING);
+        const opening = entryQty(id, StockEntryType.OPENING);
+        const incoming = entryQty(id, StockEntryType.INCOMING);
+        const start = opening + incoming;
         const toKitchen =
           entryQty(id, StockEntryType.PRODUCTION_USAGE) + entryQty(id, StockEntryType.KITCHEN_ISSUE);
         const shared = entryQty(id, StockEntryType.PARTNER_SHARE);
-        const wasted = isKitchen ? runWaste : entryQty(id, StockEntryType.WASTAGE);
+        const entryWastage = entryQty(id, StockEntryType.WASTAGE);
+        const wasted = isKitchen ? runWaste + entryWastage : entryWastage;
         const isByproduct = !!product.parentProductId;
+        // Person tally: opening + incoming + made − outs (sold / shared / into kitchen / waste).
         const left = isByproduct
           ? null
-          : isKitchen
-            ? made - runWaste + adjusted - soldDirect
-            : start + adjusted - soldDirect - byproductSold - shared - toKitchen - entryQty(id, StockEntryType.WASTAGE);
+          : start + made + adjusted - soldDirect - byproductSold - shared - toKitchen - wasted;
         return {
           productId: id,
           name: product.name,
@@ -1339,6 +1340,8 @@ export class SalesService {
           lane: isKitchen ? 'KITCHEN' : 'COUNTER',
           sharedPool: this.isUniversal(product),
           parentProductId: product.parentProductId,
+          opening: this.round2(opening),
+          incoming: this.round2(incoming),
           start: this.round2(start),
           toKitchen: this.round2(toKitchen),
           made: isKitchen ? this.round2(made) : null,
@@ -1359,9 +1362,14 @@ export class SalesService {
       })
       .sort((a, b) => (a.lane === b.lane ? a.name.localeCompare(b.name) : a.lane === 'KITCHEN' ? -1 : 1));
 
-    const kitchen = rows.filter((r) => r.lane === 'KITCHEN' && r.made !== null && r.made > 0);
-    const isLow = (r: (typeof rows)[number]) =>
-      r.left !== null && r.left > 0 && (r.left <= 2 || r.left <= (r.made || 0) * 0.25);
+    // On-till value includes opening leftovers even when nothing was cooked yet today.
+    const kitchen = rows.filter(
+      (r) => r.lane === 'KITCHEN' && r.left !== null && (Number(r.made) > 0 || Number(r.left) > 0),
+    );
+    const isLow = (r: (typeof rows)[number]) => {
+      const basis = Number(r.opening || 0) + Number(r.incoming || 0) + Number(r.made || 0);
+      return r.left !== null && r.left > 0 && (r.left <= 2 || (basis > 0 && r.left <= basis * 0.25));
+    };
     const revenue = saleRows.reduce((s, sale) => s + Number(sale.totalAmount), 0);
     const paid = saleRows
       .filter((sale) => sale.paymentStatus === PaymentStatus.PAID)
@@ -1482,10 +1490,23 @@ export class SalesService {
       .andWhere('item.productId = :productId', { productId })
       .getRawOne();
 
-    const adjustmentEntries = await this.stockEntriesService.findAll(sessionId, productId, StockEntryType.ADJUSTMENT);
+    const [adjustmentEntries, openingEntries, incomingEntries] = await Promise.all([
+      this.stockEntriesService.findAll(sessionId, productId, StockEntryType.ADJUSTMENT),
+      this.stockEntriesService.findAll(sessionId, productId, StockEntryType.OPENING),
+      this.stockEntriesService.findAll(sessionId, productId, StockEntryType.INCOMING),
+    ]);
     const adjustmentQty = adjustmentEntries.reduce((sum, entry) => sum + Number(entry.quantity), 0);
+    const openingQty = openingEntries.reduce((sum, entry) => sum + Number(entry.quantity), 0);
+    const incomingQty = incomingEntries.reduce((sum, entry) => sum + Number(entry.quantity), 0);
 
-    return Number(producedResult?.total || 0) + adjustmentQty - Number(soldResult?.total || 0);
+    // Match day-flow Left: morning leftovers / deliveries are sellable on the till.
+    return (
+      openingQty +
+      incomingQty +
+      Number(producedResult?.total || 0) +
+      adjustmentQty -
+      Number(soldResult?.total || 0)
+    );
   }
 
   private assertRestaurantItemsMatchOrder(
