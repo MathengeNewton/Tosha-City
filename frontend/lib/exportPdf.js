@@ -1,135 +1,22 @@
-function esc(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
+
+function cellText(value) {
+  if (value == null) return "";
+  return String(value);
 }
 
-function tableHtml(headers, rows, { compact = false } = {}) {
-  const head = headers.map((h) => `<th>${esc(h)}</th>`).join("");
-  const body = rows.length
-    ? rows
-        .map(
-          (row) =>
-            `<tr>${row.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`
-        )
-        .join("")
-    : `<tr><td colspan="${headers.length}">No records</td></tr>`;
-  return `<table class="${compact ? "compact" : ""}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
-}
-
-function buildDocument({ title, subtitle, sections, landscape = false }) {
-  const sectionsHtml = sections
-    .map((section) => {
-      if (section.type === "kv") {
-        const rows = section.rows
-          .map(
-            ([label, value]) =>
-              `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>`
-          )
-          .join("");
-        return `<section>
-          <h2>${esc(section.title)}</h2>
-          <table class="kv"><tbody>${rows}</tbody></table>
-        </section>`;
-      }
-      return `<section>
-        <h2>${esc(section.title)}</h2>
-        ${tableHtml(section.headers, section.rows, { compact: section.compact })}
-      </section>`;
-    })
-    .join("");
-
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${esc(title)}</title>
-  <style>
-    @page { size: A4 ${landscape ? "landscape" : "portrait"}; margin: 10mm; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      color: #111;
-      font: 11px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-    h1 { font-size: 16px; margin: 0 0 4px; }
-    .subtitle { color: #444; margin: 0 0 14px; }
-    h2 {
-      font-size: 12px;
-      margin: 14px 0 6px;
-      padding-bottom: 3px;
-      border-bottom: 1px solid #ddd;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-bottom: 4px;
-    }
-    th, td {
-      border: 1px solid #ddd;
-      padding: 5px 6px;
-      text-align: left;
-      vertical-align: top;
-    }
-    table.compact th, table.compact td {
-      padding: 3px 4px;
-      font-size: 9px;
-    }
-    thead th { background: #f3f4f6; font-weight: 600; }
-    table.kv th {
-      width: 42%;
-      background: #f9fafb;
-      font-weight: 600;
-    }
-    @media print {
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    }
-  </style>
-</head>
-<body>
-  <h1>${esc(title)}</h1>
-  ${subtitle ? `<p class="subtitle">${esc(subtitle)}</p>` : ""}
-  ${sectionsHtml}
-  <script>
-    window.onload = function () {
-      setTimeout(function () { window.print(); }, 80);
-      window.onafterprint = function () {
-        var frame = window.frameElement;
-        if (frame && frame.parentNode) frame.parentNode.removeChild(frame);
-      };
-    };
-  </script>
-</body>
-</html>`;
+function safeFilename(name) {
+  return String(name || "stock-check")
+    .replace(/[^\w.\-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 80);
 }
 
 /**
- * Open a print dialog for the given HTML so the user can Save as PDF.
- * @param {string} html
- * @returns {boolean} false if the print frame could not be opened
- */
-export function printHtmlAsPdf(html) {
-  if (typeof document === "undefined") return false;
-  const iframe = document.createElement("iframe");
-  iframe.setAttribute("aria-hidden", "true");
-  iframe.style.cssText =
-    "position:fixed;left:-10000px;top:0;width:1123px;height:794px;border:0;";
-  document.body.appendChild(iframe);
-  const doc = iframe.contentDocument || iframe.contentWindow?.document;
-  if (!doc) {
-    iframe.remove();
-    return false;
-  }
-  doc.open();
-  doc.write(html);
-  doc.close();
-  return true;
-}
-
-/**
- * Export a stock check (short/excess) report as PDF via print / Save as PDF.
+ * Build and download a stock check PDF file (no print dialog).
+ * @returns {boolean}
  */
 export function exportStockCheckPdf({
   title,
@@ -137,24 +24,90 @@ export function exportStockCheckPdf({
   productHeaders,
   productRows,
   summaryRows,
+  filename,
 }) {
-  const html = buildDocument({
-    title,
-    subtitle,
-    landscape: true,
-    sections: [
-      {
-        title: "Stock check",
-        headers: productHeaders,
-        rows: productRows,
-        compact: true,
-      },
-      {
-        type: "kv",
-        title: "Summary",
-        rows: summaryRows,
-      },
-    ],
+  if (typeof window === "undefined") return false;
+
+  const doc = new jsPDF({
+    orientation: "landscape",
+    unit: "mm",
+    format: "a4",
   });
-  return printHtmlAsPdf(html);
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 10;
+  let y = 12;
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.text(cellText(title), margin, y);
+  y += 6;
+
+  if (subtitle) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(70);
+    doc.text(cellText(subtitle), margin, y);
+    doc.setTextColor(0);
+    y += 6;
+  }
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.text("Stock check", margin, y);
+  y += 2;
+
+  autoTable(doc, {
+    startY: y,
+    head: [productHeaders.map(cellText)],
+    body: productRows.map((row) => row.map(cellText)),
+    styles: {
+      fontSize: 7,
+      cellPadding: 1.2,
+      overflow: "linebreak",
+      valign: "top",
+    },
+    headStyles: {
+      fillColor: [243, 244, 246],
+      textColor: [17, 17, 17],
+      fontStyle: "bold",
+    },
+    margin: { left: margin, right: margin },
+    tableWidth: pageWidth - margin * 2,
+  });
+
+  y = (doc.lastAutoTable?.finalY || y) + 8;
+  if (y > doc.internal.pageSize.getHeight() - 40) {
+    doc.addPage();
+    y = 12;
+  }
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(11);
+  doc.setTextColor(0);
+  doc.text("Summary", margin, y);
+  y += 2;
+
+  autoTable(doc, {
+    startY: y,
+    body: summaryRows.map(([label, value]) => [cellText(label), cellText(value)]),
+    columnStyles: {
+      0: { cellWidth: 70, fontStyle: "bold", fillColor: [249, 250, 251] },
+      1: { cellWidth: "auto" },
+    },
+    styles: {
+      fontSize: 9,
+      cellPadding: 2,
+      overflow: "linebreak",
+      valign: "top",
+    },
+    theme: "grid",
+    margin: { left: margin, right: margin },
+    tableWidth: Math.min(180, pageWidth - margin * 2),
+  });
+
+  const dayMatch = String(title || "").match(/\d{4}-\d{2}-\d{2}/);
+  const outName = `${safeFilename(filename || (dayMatch ? `stock-check-${dayMatch[0]}` : "stock-check"))}.pdf`;
+  doc.save(outName);
+  return true;
 }

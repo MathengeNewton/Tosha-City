@@ -128,6 +128,7 @@ function exportStockCheck({ session, rows, totals, payments }) {
   return exportStockCheckPdf({
     title: `Stock check — ${day}`,
     subtitle: `${session.status === "OPEN" ? "Open" : "Closed"} · ${statusLabel(totals.status, totals.difference)}`,
+    filename: `stock-check-${day}`,
     productHeaders: [
       "Product",
       "Result",
