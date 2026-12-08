@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiClient } from "../../../../lib/api";
 import { formatKes } from "../../../../lib/expenses";
-import { exportToCsv, exportToExcelMultiSheet } from "../../../../lib/exportExcel";
+import { exportStockCheckPdf } from "../../../../lib/exportPdf";
 import { formatDate, ymdFromApiDate } from "../../../../lib/time";
 
 const STATUS_STYLES = {
@@ -66,97 +66,88 @@ function useReconciliation(sessionId, refreshKey) {
   return { data, loading, error };
 }
 
-function exportStockCheck({ session, rows, totals, payments }, format) {
+function exportStockCheck({ session, rows, totals, payments }) {
   const day = ymdFromApiDate(session.date);
-  const productRows = rows.map((r) => ({
-    product: r.product,
-    result: statusLabel(r.status, r.difference),
-    difference: r.difference,
-    opening: r.opening,
-    incoming: r.incoming,
-    closing: r.closing,
-    wastage: r.wastage,
-    sharedOrUsed: r.sharedOrUsed,
-    soldByStock: r.soldByStock,
-    unit: r.unit,
-    price: r.price,
-    expectedValue: r.expectedValue,
-    soldInSales: r.soldInSales,
-    salesValue: r.salesValue,
-    priceAdjustment: r.priceAdjustment > 0 ? r.priceAdjustment : null,
-  }));
-  productRows.push({
-    product: totals.productsPending > 0 ? `Total (${totals.productsPending} waiting for closing stock)` : "Total",
-    result: statusLabel(totals.status, totals.difference),
-    difference: totals.difference,
-    expectedValue: totals.expectedValue,
-    salesValue: totals.salesValue,
-    priceAdjustment: totals.priceAdjustment > 0 ? totals.priceAdjustment : null,
-  });
+  const num = (n) => (n == null || n === "" ? "" : Number(n));
+  const productRows = rows.map((r) => [
+    r.product,
+    statusLabel(r.status, r.difference),
+    num(r.difference),
+    qty(r.opening),
+    qty(r.incoming),
+    qty(r.closing),
+    qty(r.wastage),
+    qty(r.sharedOrUsed),
+    r.soldByStock == null ? "—" : `${qty(r.soldByStock)} ${r.unit || ""}`.trim(),
+    r.unit || "",
+    num(r.price),
+    r.expectedValue == null ? "—" : num(r.expectedValue),
+    `${qty(r.soldInSales)} ${r.unit || ""}`.trim(),
+    num(r.salesValue),
+    r.priceAdjustment > 0 ? num(r.priceAdjustment) : "",
+  ]);
+  productRows.push([
+    totals.productsPending > 0 ? `Total (${totals.productsPending} waiting for closing stock)` : "Total",
+    statusLabel(totals.status, totals.difference),
+    num(totals.difference),
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    num(totals.expectedValue),
+    "",
+    num(totals.salesValue),
+    totals.priceAdjustment > 0 ? num(totals.priceAdjustment) : "",
+  ]);
 
   const summaryRows = [
-    { field: "Session date", value: day },
-    { field: "Session status", value: session.status === "OPEN" ? "Open" : "Closed" },
-    { field: "Result", value: statusLabel(totals.status, totals.difference) },
-    { field: "Difference (KES)", value: totals.difference },
-    { field: "Expected value (KES)", value: totals.expectedValue },
-    { field: "Sales value of checked products (KES)", value: totals.salesValue },
-    { field: "Sold below standard price (KES, not counted as short)", value: totals.priceAdjustment },
-    { field: "Products checked", value: totals.productsChecked },
-    { field: "Products waiting for closing stock", value: totals.productsPending },
-    { field: "Sales recorded (KES)", value: payments.totalSales },
-    { field: "Cash (KES)", value: payments.cash },
-    { field: "M-Pesa (KES)", value: payments.mpesa },
-    ...(payments.other > 0 ? [{ field: "Other (KES)", value: payments.other }] : []),
-    { field: "Credit owed (KES)", value: payments.creditOutstanding },
-    {
-      field: "How it is worked out",
-      value:
-        "(Opening + Incoming − Closing − Waste − Shared/used) = kg sold by stock count. That kg × price is compared with the kg recorded in sales (cash, M-Pesa and credit).",
-    },
+    ["Session date", day],
+    ["Session status", session.status === "OPEN" ? "Open" : "Closed"],
+    ["Result", statusLabel(totals.status, totals.difference)],
+    ["Difference (KES)", totals.difference],
+    ["Expected value (KES)", totals.expectedValue],
+    ["Sales value of checked products (KES)", totals.salesValue],
+    ["Sold below standard price (KES, not counted as short)", totals.priceAdjustment],
+    ["Products checked", totals.productsChecked],
+    ["Products waiting for closing stock", totals.productsPending],
+    ["Sales recorded (KES)", payments.totalSales],
+    ["Cash (KES)", payments.cash],
+    ["M-Pesa (KES)", payments.mpesa],
+    ...(payments.other > 0 ? [["Other (KES)", payments.other]] : []),
+    ["Credit owed (KES)", payments.creditOutstanding],
+    [
+      "How it is worked out",
+      "(Opening + Incoming − Closing − Waste − Shared/used) = kg sold by stock count. That kg × price is compared with the kg recorded in sales (cash, M-Pesa and credit).",
+    ],
   ];
 
-  const sections = [
-    {
-      title: "Stock check",
-      rows: productRows,
-      columns: [
-        { key: "product", label: "Product" },
-        { key: "result", label: "Result" },
-        { key: "difference", label: "Difference (KES)" },
-        { key: "opening", label: "Opening" },
-        { key: "incoming", label: "Incoming" },
-        { key: "closing", label: "Closing" },
-        { key: "wastage", label: "Waste" },
-        { key: "sharedOrUsed", label: "Shared / used" },
-        { key: "soldByStock", label: "Sold by stock" },
-        { key: "unit", label: "Unit" },
-        { key: "price", label: "Price (KES)" },
-        { key: "expectedValue", label: "Expected (KES)" },
-        { key: "soldInSales", label: "Sold in sales" },
-        { key: "salesValue", label: "Sales value (KES)" },
-        { key: "priceAdjustment", label: "Below standard price (KES)" },
-      ],
-    },
-    {
-      title: "Summary",
-      rows: summaryRows,
-      columns: [
-        { key: "field", label: "Field" },
-        { key: "value", label: "Value" },
-      ],
-    },
-  ];
-
-  const filename = `stock-check-${day}`;
-  if (format === "csv") {
-    exportToCsv(sections, filename);
-  } else {
-    exportToExcelMultiSheet(
-      sections.map(({ title, ...rest }) => ({ sheetName: title, ...rest })),
-      filename,
-    );
-  }
+  return exportStockCheckPdf({
+    title: `Stock check — ${day}`,
+    subtitle: `${session.status === "OPEN" ? "Open" : "Closed"} · ${statusLabel(totals.status, totals.difference)}`,
+    productHeaders: [
+      "Product",
+      "Result",
+      "Difference (KES)",
+      "Opening",
+      "Incoming",
+      "Closing",
+      "Waste",
+      "Shared / used",
+      "Sold by stock",
+      "Unit",
+      "Price (KES)",
+      "Expected (KES)",
+      "Sold in sales",
+      "Sales value (KES)",
+      "Below standard price (KES)",
+    ],
+    productRows,
+    summaryRows,
+  });
 }
 
 function ExportButtons({ data, small = false }) {
@@ -164,14 +155,9 @@ function ExportButtons({ data, small = false }) {
     small ? "px-3 py-1.5 text-xs" : "px-4 py-2 text-sm min-h-[40px]"
   }`;
   return (
-    <div className="flex items-center gap-2">
-      <button type="button" onClick={() => exportStockCheck(data, "xlsx")} className={className}>
-        Export Excel
-      </button>
-      <button type="button" onClick={() => exportStockCheck(data, "csv")} className={className}>
-        Export CSV
-      </button>
-    </div>
+    <button type="button" onClick={() => exportStockCheck(data)} className={className}>
+      Export PDF
+    </button>
   );
 }
 
