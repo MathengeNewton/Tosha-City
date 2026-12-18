@@ -295,11 +295,14 @@ function SalesReportView({ data }) {
   const totalRevenue = parseFloat(data.summary?.totalRevenue) || 0;
   const unpaidAmount = parseFloat(data.summary?.unpaidAmount) || 0;
   const paidSales = Number(data.summary?.paidSales) || 0;
+  const cash = parseFloat(data.summary?.cash) || 0;
+  const mpesa = parseFloat(data.summary?.mpesa) || 0;
+  const creditOutstanding = parseFloat(data.summary?.creditOutstanding) || 0;
   const byBranch = data.byBranch || [];
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
           <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Total Sales</p>
           <p className="mt-1 text-2xl font-bold text-gray-900 tabular-nums">{totalSales}</p>
@@ -310,10 +313,22 @@ function SalesReportView({ data }) {
             KES {totalRevenue.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
           </p>
         </div>
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 shadow-sm">
+          <p className="text-sm font-medium text-emerald-800 uppercase tracking-wide">Cash (till)</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-900 tabular-nums">
+            KES {cash.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
+          </p>
+        </div>
+        <div className="bg-sky-50 border border-sky-200 rounded-xl p-5 shadow-sm">
+          <p className="text-sm font-medium text-sky-800 uppercase tracking-wide">M-Pesa</p>
+          <p className="mt-1 text-2xl font-bold text-sky-900 tabular-nums">
+            KES {mpesa.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
+          </p>
+        </div>
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
-          <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Unpaid Amount</p>
+          <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Still on credit</p>
           <p className="mt-1 text-2xl font-bold text-amber-700 tabular-nums">
-            KES {unpaidAmount.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
+            KES {(creditOutstanding || unpaidAmount).toLocaleString('en-KE', { minimumFractionDigits: 2 })}
           </p>
         </div>
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">

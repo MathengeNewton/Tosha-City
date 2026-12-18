@@ -8,7 +8,34 @@ import { StockEntryType } from '../stock-entries/entities/stock-entry.entity';
 import { Product } from '../products/entities/product.entity';
 import { StockShare, ShareDirection } from '../stock-share/entities/stock-share.entity';
 import { ReportFiltersDto } from './dto/report-filters.dto';
-import { PaymentStatus } from '../sales/entities/payment.enums';
+import { PaymentMethod, PaymentStatus } from '../sales/entities/payment.enums';
+
+function sumPaymentsByMethod(sales: Sale[]) {
+  let cash = 0;
+  let mpesa = 0;
+  let other = 0;
+  let creditOutstanding = 0;
+  for (const sale of sales) {
+    const total = Number(sale.totalAmount || 0);
+    let paid = 0;
+    for (const payment of sale.payments ?? []) {
+      const amount = Number(payment.amount || 0);
+      paid += amount;
+      if (payment.method === PaymentMethod.CASH) cash += amount;
+      else if (payment.method === PaymentMethod.MPESA) mpesa += amount;
+      else other += amount;
+    }
+    creditOutstanding += Math.max(0, total - paid);
+  }
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    cash: round2(cash),
+    mpesa: round2(mpesa),
+    other: round2(other),
+    creditOutstanding: round2(creditOutstanding),
+    totalReceived: round2(cash + mpesa + other),
+  };
+}
 
 @Injectable()
 export class ReportsService {
@@ -112,6 +139,8 @@ export class ReportsService {
       });
     });
 
+    const byMethod = sumPaymentsByMethod(sales);
+
     return {
       summary: {
         totalSales,
@@ -119,6 +148,11 @@ export class ReportsService {
         unpaidAmount,
         paidSales: sales.filter((s) => s.paymentStatus === PaymentStatus.PAID).length,
         unpaidSales: sales.filter((s) => s.paymentStatus === PaymentStatus.PENDING).length,
+        cash: byMethod.cash,
+        mpesa: byMethod.mpesa,
+        other: byMethod.other,
+        creditOutstanding: byMethod.creditOutstanding,
+        totalReceived: byMethod.totalReceived,
       },
       salesByProduct,
       sales: sales.map((s) => ({
@@ -532,6 +566,7 @@ export class ReportsService {
       .createQueryBuilder('sale')
       .leftJoinAndSelect('sale.items', 'items')
       .leftJoinAndSelect('items.product', 'product')
+      .leftJoinAndSelect('sale.payments', 'payments')
       .where('sale.soldAt >= :start AND sale.soldAt < :end', {
         start: targetDate,
         end: nextDate,
@@ -584,6 +619,8 @@ export class ReportsService {
       }
     });
 
+    const byMethod = sumPaymentsByMethod(sales);
+
     return {
       date: targetDate.toISOString().split('T')[0],
       sales: {
@@ -594,6 +631,11 @@ export class ReportsService {
         totalByPrice: totalRevenueByPrice,
         totalByKgs: totalQuantity,
         byProduct: salesByProduct,
+        cash: byMethod.cash,
+        mpesa: byMethod.mpesa,
+        other: byMethod.other,
+        creditOutstanding: byMethod.creditOutstanding,
+        totalReceived: byMethod.totalReceived,
       },
       stock: {
         entries: stockEntries.length,

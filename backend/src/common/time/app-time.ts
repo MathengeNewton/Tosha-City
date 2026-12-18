@@ -19,6 +19,11 @@ export function ymdInTimeZone(date: Date, timeZone = getAppTimeZone()): string {
   }).format(date);
 }
 
+/** Normalize a stock-session `date` column (Date or YYYY-MM-DD string) to YYYY-MM-DD. */
+export function sessionYmd(date: Date | string): string {
+  return typeof date === 'string' ? date.slice(0, 10) : ymdInTimeZone(date);
+}
+
 export function todayYmdInAppTz(now = new Date()): string {
   return ymdInTimeZone(now);
 }

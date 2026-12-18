@@ -220,7 +220,8 @@ export class SalesService {
       .leftJoinAndSelect('items.product', 'product')
       .leftJoinAndSelect('sale.soldBy', 'soldBy')
       .leftJoinAndSelect('sale.session', 'session')
-      .leftJoinAndSelect('sale.customer', 'customer');
+      .leftJoinAndSelect('sale.customer', 'customer')
+      .leftJoinAndSelect('sale.payments', 'payments');
 
     if (sessionId) {
       query.where('sale.sessionId = :sessionId', { sessionId });

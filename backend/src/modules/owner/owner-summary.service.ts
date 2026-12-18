@@ -14,7 +14,7 @@ import {
   ProductSegment,
 } from '../products/entities/product.entity';
 import { ReconciliationService } from '../reports/reconciliation.service';
-import { addDaysYmd, parseYmdToDate, todayYmdInAppTz } from '../../common/time/app-time';
+import { addDaysYmd, parseYmdToDate, sessionYmd, todayYmdInAppTz } from '../../common/time/app-time';
 import { changePct, computeDrawer, eachDay, round2 } from './owner-rules';
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -160,6 +160,22 @@ export class OwnerSummaryService {
         difference: row.difference,
       })),
     };
+  }
+
+  /** Full product-by-product stock check for the owner app (one entry per session that day). */
+  async getReconciliation(date?: string) {
+    const ymd = parseYmdParam(date, 'date', todayYmdInAppTz());
+    const sessions = await this.sessionRepo.find({
+      where: { date: parseYmdToDate(ymd) },
+      order: { id: 'ASC' },
+    });
+    if (!sessions.length) {
+      return { date: ymd, sessions: [] };
+    }
+    const details = await Promise.all(
+      sessions.map((s) => this.reconciliation.getSessionReconciliation(s.id)),
+    );
+    return { date: ymd, sessions: details };
   }
 
   async getTrends(daysParam?: string) {
@@ -331,6 +347,184 @@ export class OwnerSummaryService {
     return {
       totalOwed: round2(customers.reduce((s, c) => s + c.owed, 0)),
       customers,
+    };
+  }
+
+  /** Unpaid invoices for one customer (or walk-in when customerId omitted / "walk-in"). */
+  async getCreditCustomerDetail(customerKey: string) {
+    const walkIn = customerKey === 'walk-in' || customerKey === 'null';
+    const customerId = walkIn ? null : parseInt(customerKey, 10);
+    if (!walkIn && !Number.isFinite(customerId)) {
+      throw new BadRequestException('customerId must be a number or "walk-in"');
+    }
+
+    const qb = this.saleRepo
+      .createQueryBuilder('sale')
+      .leftJoinAndSelect('sale.customer', 'customer')
+      .leftJoinAndSelect('sale.payments', 'payments')
+      .leftJoinAndSelect('sale.items', 'items')
+      .leftJoinAndSelect('items.product', 'product')
+      .where('sale.paymentStatus != :paid', { paid: PaymentStatus.PAID });
+
+    if (walkIn) qb.andWhere('sale.customerId IS NULL');
+    else qb.andWhere('sale.customerId = :customerId', { customerId });
+
+    const sales = await qb.orderBy('sale.soldAt', 'ASC').getMany();
+    const rows = sales
+      .map((sale) => {
+        const paid = (sale.payments ?? []).reduce((s, p) => s + num(p.amount), 0);
+        const owed = num(sale.totalAmount) - paid;
+        return {
+          id: sale.id,
+          saleNumber: sale.saleNumber,
+          soldAt: sale.soldAt,
+          totalAmount: round2(num(sale.totalAmount)),
+          paid: round2(paid),
+          owed: round2(owed),
+          paymentStatus: sale.paymentStatus,
+          products: [...new Set((sale.items ?? []).map((i) => i.product?.name).filter(Boolean))],
+        };
+      })
+      .filter((r) => r.owed > 0.01);
+
+    const customer = walkIn
+      ? { customerId: null, customer: 'Walk-in (no customer)', phone: null }
+      : {
+          customerId,
+          customer: sales[0]?.customer?.name ?? `Customer #${customerId}`,
+          phone: sales[0]?.customer?.phone ?? null,
+        };
+
+    return {
+      ...customer,
+      totalOwed: round2(rows.reduce((s, r) => s + r.owed, 0)),
+      sales: rows,
+    };
+  }
+
+  async listExpenses(opts: { from?: string; to?: string; category?: string } = {}) {
+    const today = todayYmdInAppTz();
+    const from = parseYmdParam(opts.from, 'from', addDaysYmd(today, -6));
+    const to = parseYmdParam(opts.to, 'to', today);
+    if (from > to) throw new BadRequestException('from must be on or before to');
+
+    const qb = this.expenseRepo
+      .createQueryBuilder('e')
+      .innerJoinAndSelect('e.session', 'session')
+      .leftJoinAndSelect('e.recordedBy', 'recordedBy')
+      .where('session.date BETWEEN :from AND :to', {
+        from: parseYmdToDate(from),
+        to: parseYmdToDate(to),
+      })
+      .orderBy('session.date', 'DESC')
+      .addOrderBy('e.recordedAt', 'DESC');
+
+    if (opts.category) {
+      qb.andWhere('e.category = :category', { category: opts.category.toUpperCase() });
+    }
+
+    const expenses = await qb.getMany();
+    let cash = 0;
+    let mpesa = 0;
+    const byCategoryMap = new Map<string, { category: string; amount: number; count: number }>();
+
+    const items = expenses.map((e) => {
+      const amount = round2(num(e.amount));
+      if (e.paymentMethod === ExpensePaymentMethod.CASH) cash += amount;
+      else if (e.paymentMethod === ExpensePaymentMethod.MPESA) mpesa += amount;
+      const cat = byCategoryMap.get(e.category) ?? { category: e.category, amount: 0, count: 0 };
+      cat.amount += amount;
+      cat.count += 1;
+      byCategoryMap.set(e.category, cat);
+      return {
+        id: e.id,
+        sessionId: e.sessionId,
+        sessionDate: sessionYmd(e.session.date),
+        category: e.category,
+        description: e.description,
+        paymentMethod: e.paymentMethod,
+        amount,
+        recordedAt: e.recordedAt,
+        recordedBy: e.recordedBy?.username ?? null,
+        receiptUrl: e.receiptUrl ?? null,
+      };
+    });
+
+    return {
+      range: { from, to },
+      total: round2(cash + mpesa),
+      cash: round2(cash),
+      mpesa: round2(mpesa),
+      byCategory: [...byCategoryMap.values()]
+        .map((c) => ({ ...c, amount: round2(c.amount) }))
+        .sort((a, b) => b.amount - a.amount),
+      items,
+    };
+  }
+
+  async getWastage(opts: { from?: string; to?: string } = {}) {
+    const today = todayYmdInAppTz();
+    const from = parseYmdParam(opts.from, 'from', addDaysYmd(today, -6));
+    const to = parseYmdParam(opts.to, 'to', today);
+    if (from > to) throw new BadRequestException('from must be on or before to');
+
+    const entries = await this.stockEntryRepo
+      .createQueryBuilder('e')
+      .leftJoinAndSelect('e.product', 'product')
+      .innerJoinAndSelect('e.session', 'session')
+      .where('e.type = :type', { type: StockEntryType.WASTAGE })
+      .andWhere('session.date BETWEEN :from AND :to', {
+        from: parseYmdToDate(from),
+        to: parseYmdToDate(to),
+      })
+      .orderBy('session.date', 'DESC')
+      .addOrderBy('e.id', 'DESC')
+      .getMany();
+
+    const byProductMap = new Map<
+      string,
+      { productId: number | null; product: string; unit: string | null; quantity: number; entries: number }
+    >();
+    let totalQty = 0;
+    const mapped = entries.map((e) => {
+      const quantity = round2(num(e.quantity));
+      totalQty += quantity;
+      const key = String(e.productId ?? e.product?.name ?? 'unknown');
+      const row = byProductMap.get(key) ?? {
+        productId: e.productId ?? null,
+        product: e.product?.name ?? 'Unknown',
+        unit: e.unit ?? e.product?.unit ?? null,
+        quantity: 0,
+        entries: 0,
+      };
+      row.quantity += quantity;
+      row.entries += 1;
+      byProductMap.set(key, row);
+      return {
+        id: e.id,
+        sessionId: e.sessionId,
+        sessionDate: sessionYmd(e.session.date),
+        productId: e.productId,
+        product: e.product?.name ?? null,
+        unit: e.unit ?? e.product?.unit ?? null,
+        quantity,
+        notes: e.notes ?? null,
+        photoUrl: e.photoUrl ?? null,
+        createdAt: e.createdAt,
+      };
+    });
+
+    return {
+      range: { from, to },
+      summary: {
+        totalQuantity: round2(totalQty),
+        entryCount: mapped.length,
+        productsAffected: byProductMap.size,
+      },
+      byProduct: [...byProductMap.values()]
+        .map((p) => ({ ...p, quantity: round2(p.quantity) }))
+        .sort((a, b) => b.quantity - a.quantity),
+      entries: mapped,
     };
   }
 }

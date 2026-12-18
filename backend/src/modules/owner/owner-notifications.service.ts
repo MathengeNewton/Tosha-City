@@ -10,9 +10,12 @@ import {
   addDaysYmd,
   getAppTimeZone,
   parseYmdToDate,
+  sessionYmd,
   todayYmdInAppTz,
   ymdInTimeZone,
 } from '../../common/time/app-time';
+
+export { sessionYmd };
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 /** Ignore events older than this so a first deploy doesn't send a backlog. */
@@ -23,10 +26,6 @@ const MAX_ALERT_PUSHES_PER_TICK = 3;
 type PushMessage = { title: string; body: string; data?: Record<string, unknown> };
 
 const kes = (n: number | null | undefined) => `KES ${Math.round(Number(n) || 0).toLocaleString('en-KE')}`;
-
-export function sessionYmd(date: Date | string): string {
-  return typeof date === 'string' ? date.slice(0, 10) : ymdInTimeZone(date);
-}
 
 export function formatSummaryPush(
   summary: Awaited<ReturnType<OwnerSummaryService['getDailySummary']>>,

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { api } from '../../lib/api';
-import { useApi } from '../../lib/useApi';
-import { kes, pct, titleCase } from '../../lib/format';
-import { BarChart, Card, colors, Divider, ErrorBox, Loading, Row, Screen, SectionTitle, Segmented } from '../../components/ui';
+import { Stack } from 'expo-router';
+import { RequireAuth } from '../components/RequireAuth';
+import { api } from '../lib/api';
+import { useApi } from '../lib/useApi';
+import { kes, pct, titleCase } from '../lib/format';
+import { BarChart, Card, colors, Divider, ErrorBox, Loading, Row, Screen, SectionTitle, Segmented } from '../components/ui';
 
 const RANGES = [
   { label: '7 days', value: 7 },
@@ -12,16 +14,35 @@ const RANGES = [
 ];
 
 export default function TrendsScreen() {
+  return (
+    <RequireAuth>
+      <TrendsBody />
+    </RequireAuth>
+  );
+}
+
+function TrendsBody() {
   const [days, setDays] = useState(30);
   const { data, error, loading, refreshing, refresh, reload } = useApi(() => api.trends(days), [days]);
 
   return (
-    <Screen refreshing={refreshing} onRefresh={refresh}>
-      <Segmented options={RANGES} value={days} onChange={setDays} />
-      {loading ? <Loading /> : null}
-      {error ? <ErrorBox message={error} onRetry={reload} /> : null}
-      {data && !loading && !error ? <Trends data={data} /> : null}
-    </Screen>
+    <>
+      <Stack.Screen
+        options={{
+          title: 'Trends',
+          headerShown: true,
+          headerStyle: { backgroundColor: colors.primary },
+          headerTintColor: '#fff',
+          headerTitleStyle: { fontWeight: '700' },
+        }}
+      />
+      <Screen refreshing={refreshing} onRefresh={refresh}>
+        <Segmented options={RANGES} value={days} onChange={setDays} />
+        {loading ? <Loading /> : null}
+        {error ? <ErrorBox message={error} onRetry={reload} /> : null}
+        {data && !loading && !error ? <Trends data={data} /> : null}
+      </Screen>
+    </>
   );
 }
 

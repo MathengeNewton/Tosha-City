@@ -23,6 +23,12 @@ async function bootstrap() {
     'http://127.0.0.1:3000', // Local development (IP)
     'http://127.0.0.1:3001', // Alternative local port (IP)
     'http://127.0.0.1:3015', // Docker frontend port (IP)
+    'http://localhost:8081', // Expo web
+    'http://127.0.0.1:8081',
+    'http://localhost:8082',
+    'http://127.0.0.1:8082',
+    'http://localhost:19006',
+    'http://127.0.0.1:19006',
   ];
 
   // Add frontend URL from environment if set

@@ -2095,16 +2095,31 @@ function SessionOverviewAnalytics({ session, stockEntries, sales, products = [],
     const topProducts = Object.values(salesByProduct)
       .sort((a, b) => b.revenue - a.revenue);
 
-    // Payment method breakdown
-    const paymentMethods = {};
-    sales.forEach(sale => {
-      const method = sale.paymentMethod || 'CASH';
-      if (!paymentMethods[method]) {
-        paymentMethods[method] = { count: 0, revenue: 0 };
-      }
-      paymentMethods[method].count += 1;
-      if (sale.paymentStatus === 'PAID') {
+    // Payment method breakdown from actual payment rows (handles split cash + M-Pesa)
+    const paymentMethods = { CASH: { count: 0, revenue: 0 }, MPESA: { count: 0, revenue: 0 } };
+    sales.forEach((sale) => {
+      const payments = sale.payments || [];
+      if (payments.length > 0) {
+        const seen = new Set();
+        payments.forEach((payment) => {
+          const method = payment.method === 'MPESA' ? 'MPESA' : payment.method === 'CASH' ? 'CASH' : payment.method;
+          if (!paymentMethods[method]) paymentMethods[method] = { count: 0, revenue: 0 };
+          paymentMethods[method].revenue += parseFloat(payment.amount || 0);
+          if (!seen.has(method)) {
+            paymentMethods[method].count += 1;
+            seen.add(method);
+          }
+        });
+      } else if (sale.paymentStatus === 'PAID') {
+        const method = sale.paymentMethod || 'CASH';
+        if (!paymentMethods[method]) paymentMethods[method] = { count: 0, revenue: 0 };
+        paymentMethods[method].count += 1;
         paymentMethods[method].revenue += parseFloat(sale.totalAmount || 0);
+      }
+    });
+    Object.keys(paymentMethods).forEach((method) => {
+      if (paymentMethods[method].count === 0 && paymentMethods[method].revenue === 0) {
+        delete paymentMethods[method];
       }
     });
 
@@ -2495,17 +2510,29 @@ function SessionOverviewAnalytics({ session, stockEntries, sales, products = [],
       {/* Payment Methods */}
       {Object.keys(analytics.paymentMethods).length > 0 && (
         <div className="bg-white rounded-lg border border-gray-200 p-4">
-          <h4 className="text-sm font-semibold text-gray-900 mb-3">Payment Methods</h4>
+          <h4 className="text-sm font-semibold text-gray-900 mb-3">Money received by method</h4>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {Object.entries(analytics.paymentMethods).map(([method, stats]) => (
-              <div key={method} className="bg-gray-50 p-3 rounded-lg">
-                <p className="text-xs text-gray-600">{method}</p>
-                <p className="text-lg font-bold text-gray-900">{stats.count} sales</p>
-                <p className="text-xs text-gray-500">
-                  KES {stats.revenue.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
-                </p>
-              </div>
-            ))}
+            {Object.entries(analytics.paymentMethods).map(([method, stats]) => {
+              const label =
+                method === 'CASH' ? 'Cash (till)' : method === 'MPESA' ? 'M-Pesa' : method;
+              const tone =
+                method === 'CASH'
+                  ? 'bg-emerald-50 border-emerald-200'
+                  : method === 'MPESA'
+                    ? 'bg-sky-50 border-sky-200'
+                    : 'bg-gray-50 border-gray-200';
+              return (
+                <div key={method} className={`${tone} border p-3 rounded-lg`}>
+                  <p className="text-xs text-gray-600">{label}</p>
+                  <p className="text-lg font-bold text-gray-900">
+                    KES {stats.revenue.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    {stats.count} {stats.count === 1 ? 'sale' : 'sales'}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

@@ -1,14 +1,15 @@
 {
   "expo": {
-    "name": "ToshaCity Owner",
+    "name": "ToshaCity",
     "slug": "toshacity-owner",
-    "version": "1.0.0",
+    "version": "1.0.5",
     "scheme": "toshacityowner",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "ke.co.toshacity.owner",
+      "usesCleartextTraffic": true,
       "adaptiveIcon": {
         "backgroundColor": "#0D47A1",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -27,10 +28,29 @@
           "defaultChannel": "default"
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "buildArchs": ["arm64-v8a"],
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ]
     ],
     "extra": {
-      "apiUrl": "https://apis.toshacity.co.ke/api"
-    }
+      "apiUrl": "https://tosha-api.mangoseasonlabs.co.ke/api",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "227916fe-017c-4315-8508-bc19f078fee0"
+      }
+    },
+    "owner": "wairimukanene"
   }
 }

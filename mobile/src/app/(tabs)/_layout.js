@@ -23,11 +23,14 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors.muted,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: icon('cash-outline') }} />
-      <Tabs.Screen name="alerts" options={{ title: 'Warnings', tabBarIcon: icon('warning-outline') }} />
-      <Tabs.Screen name="trends" options={{ title: 'Trends', tabBarIcon: icon('stats-chart-outline') }} />
-      <Tabs.Screen name="credit" options={{ title: 'Owed', headerTitle: 'Who owes me', tabBarIcon: icon('people-outline') }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('settings-outline') }} />
+      <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: icon('home-outline') }} />
+      <Tabs.Screen name="sales" options={{ title: 'Sales', tabBarIcon: icon('cart-outline') }} />
+      <Tabs.Screen
+        name="stock"
+        options={{ title: 'Stock', headerTitle: 'Stock by product', tabBarIcon: icon('cube-outline') }}
+      />
+      <Tabs.Screen name="expenses" options={{ title: 'Expenses', tabBarIcon: icon('wallet-outline') }} />
+      <Tabs.Screen name="settings" options={{ title: 'More', headerTitle: 'More', tabBarIcon: icon('menu-outline') }} />
     </Tabs>
   );
 }
