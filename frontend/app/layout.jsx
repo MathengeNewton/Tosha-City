@@ -1,12 +1,5 @@
 import "./globals.css";
-import { Albert_Sans } from "next/font/google";
 import { AuthProvider } from "../contexts/AuthContext";
-
-const albertSans = Albert_Sans({
-  variable: "--font-albert-sans",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-});
 
 export const metadata = {
   title: "ToshaCity Butchery | Management System",
@@ -48,7 +41,7 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className={`${albertSans.variable} antialiased`}>
+      <body className="antialiased font-sans">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
