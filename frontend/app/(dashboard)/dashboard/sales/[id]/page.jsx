@@ -7,7 +7,7 @@ import { toast } from "react-toastify";
 import ReceiptView from "../ReceiptView";
 import { useAuth } from "../../../../../contexts/AuthContext";
 import SplitPaymentFields from "../SplitPaymentFields";
-import { defaultLinesForTotal, validateLines, buildSplitPayload } from "../../../../../lib/splitPayment";
+import { amountDue, defaultLinesForTotal, validateLines, buildSplitPayload } from "../../../../../lib/splitPayment";
 
 export default function SaleDetailsPage() {
   const router = useRouter();
@@ -57,7 +57,8 @@ export default function SaleDetailsPage() {
 
   const openRecordPaymentModal = () => {
     if (sale) {
-      setPaymentLines(defaultLinesForTotal(parseFloat(sale.totalAmount || 0)));
+      const due = amountDue({ ...sale, payments });
+      setPaymentLines(defaultLinesForTotal(due));
     }
     setShowPaymentModal(true);
   };
@@ -70,7 +71,10 @@ export default function SaleDetailsPage() {
   const handleRecordPaymentSubmit = async (e) => {
     e.preventDefault();
     if (!sale) return;
-    const validation = validateLines(paymentLines, sale.totalAmount);
+    const due = amountDue({ ...sale, payments });
+    const validation = validateLines(paymentLines, due, {
+      allowPartial: sale.paymentMethod === "CREDIT",
+    });
     if (!validation.ok) {
       toast.error(validation.message);
       return;
@@ -78,7 +82,7 @@ export default function SaleDetailsPage() {
     try {
       setSubmitting(true);
       await apiClient.payments.createSplit(buildSplitPayload(sale.id, paymentLines));
-      toast.success("Payment recorded successfully");
+      toast.success("Payment recorded — debt updated");
       closePaymentModal();
       loadSaleData();
     } catch (error) {
@@ -219,12 +223,14 @@ export default function SaleDetailsPage() {
         </div>
       )}
 
-      {sale.paymentStatus === "PENDING" && (
+      {(sale.paymentStatus === "PENDING" || sale.paymentStatus === "PARTIAL") && (
             <button
               onClick={openRecordPaymentModal}
               className="flex-1 sm:flex-none bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 transition-colors text-sm min-h-[44px]"
             >
-              Record Payment
+              {sale.paymentMethod === "CREDIT" || sale.paymentStatus === "PARTIAL"
+                ? "Clear debt"
+                : "Record Payment"}
             </button>
           )}
           {isAdmin && sale.paymentStatus === "PENDING" && (
@@ -279,9 +285,11 @@ export default function SaleDetailsPage() {
         </div>
       )}
 
-      {sale.paymentStatus === "PENDING" && (
+      {(sale.paymentStatus === "PENDING" || sale.paymentStatus === "PARTIAL") && (
         <div className="no-print bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-800 text-sm">
-          Complete payment above to print receipt.
+          Amount still due: KES{" "}
+          {amountDue({ ...sale, payments }).toLocaleString("en-KE", { minimumFractionDigits: 2 })}.
+          Use <strong>Clear debt</strong> above when they pay, then you can print the receipt.
         </div>
       )}
 
@@ -343,10 +351,14 @@ export default function SaleDetailsPage() {
       {showPaymentModal && sale && (
         <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg p-4 sm:p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
-            <h2 className="text-lg sm:text-xl font-bold mb-4">Record Payment</h2>
+            <h2 className="text-lg sm:text-xl font-bold mb-4">
+              {sale.paymentMethod === "CREDIT" || sale.paymentStatus === "PARTIAL"
+                ? "Clear debt"
+                : "Record Payment"}
+            </h2>
             <p className="text-sm text-gray-600 mb-4">
-              Amount: KES{" "}
-              {parseFloat(sale.totalAmount || 0).toLocaleString("en-KE", {
+              Amount due: KES{" "}
+              {amountDue({ ...sale, payments }).toLocaleString("en-KE", {
                 minimumFractionDigits: 2,
               })}
             </p>
@@ -354,7 +366,7 @@ export default function SaleDetailsPage() {
               <SplitPaymentFields
                 lines={paymentLines}
                 onChange={setPaymentLines}
-                saleTotal={sale?.totalAmount}
+                saleTotal={amountDue({ ...sale, payments })}
               />
               <div className="flex flex-col sm:flex-row gap-4">
                 <button
@@ -369,7 +381,7 @@ export default function SaleDetailsPage() {
                   disabled={submitting}
                   className="flex-1 bg-green-600 text-white px-4 py-3 rounded-md hover:bg-green-700 disabled:opacity-50 min-h-[44px] text-base"
                 >
-                  {submitting ? "Recording..." : "Record Payment"}
+                  {submitting ? "Saving..." : "Mark paid"}
                 </button>
               </div>
             </form>

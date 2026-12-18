@@ -129,6 +129,14 @@ export const api = {
   alerts: (from, to) => request(`/owner/alerts?from=${from}&to=${to}`),
   trends: (days) => request(`/owner/trends?days=${days}`),
   credit: () => request('/owner/credit'),
+  creditCustomer: (customerId) =>
+    request(`/owner/credit/${encodeURIComponent(customerId ?? 'walk-in')}`),
+  /** Record cash/M-Pesa against an unpaid sale (clears debt when amount covers remaining). */
+  creditPay: ({ saleId, amount, method, mpesaReference }) =>
+    request('/owner/credit/pay', {
+      method: 'POST',
+      body: { saleId, amount, method, mpesaReference },
+    }),
   registerDevice: (token, platform) =>
     request('/owner/devices', { method: 'POST', body: { token, platform } }),
   removeDevice: (token) => request(`/owner/devices/${encodeURIComponent(token)}`, { method: 'DELETE' }),

@@ -4,23 +4,43 @@ export function emptyLine() {
   return { method: 'CASH', amount: '', mpesaReference: '' };
 }
 
+/** Remaining balance on a sale after existing payment rows. */
+export function amountDue(sale) {
+  const total = Number(sale?.totalAmount) || 0;
+  const paid = (sale?.payments || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+  return Math.max(0, Math.round((total - paid) * 100) / 100);
+}
+
 export function defaultLinesForTotal(total) {
-  const half = total / 2;
-  return [
-    { method: 'CASH', amount: String(half), mpesaReference: '' },
-    { method: 'MPESA', amount: String(total - half), mpesaReference: '' },
-  ];
+  const due = Math.round((Number(total) || 0) * 100) / 100;
+  return [{ method: 'CASH', amount: due ? String(due) : '', mpesaReference: '' }];
 }
 
 export function sumLines(lines) {
   return (lines || []).reduce((sum, line) => sum + (parseFloat(line.amount) || 0), 0);
 }
 
-export function validateLines(lines, saleTotal) {
-  const total = Number(saleTotal) || 0;
+/**
+ * @param {object[]} lines
+ * @param {number} amountDueTotal - remaining to collect
+ * @param {{ allowPartial?: boolean }} [opts] - credit sales may take less than full remaining
+ */
+export function validateLines(lines, amountDueTotal, opts = {}) {
+  const total = Number(amountDueTotal) || 0;
   const sum = sumLines(lines);
-  if (Math.abs(sum - total) > TOLERANCE) {
-    return { ok: false, message: `Lines must sum to KES ${total.toFixed(2)} (currently ${sum.toFixed(2)})` };
+  const allowPartial = !!opts.allowPartial;
+
+  if (sum <= 0) {
+    return { ok: false, message: 'Enter a payment amount' };
+  }
+  if (sum > total + TOLERANCE) {
+    return { ok: false, message: `Cannot exceed amount due (KES ${total.toFixed(2)})` };
+  }
+  if (!allowPartial && Math.abs(sum - total) > TOLERANCE) {
+    return {
+      ok: false,
+      message: `Lines must sum to KES ${total.toFixed(2)} (currently ${sum.toFixed(2)})`,
+    };
   }
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];

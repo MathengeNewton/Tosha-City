@@ -333,4 +333,56 @@ export class OwnerSummaryService {
       customers,
     };
   }
+
+  /** Unpaid invoices for one customer (or walk-in when customerId is "walk-in"). */
+  async getCreditCustomerDetail(customerKey: string) {
+    const walkIn = customerKey === 'walk-in' || customerKey === 'null';
+    const customerId = walkIn ? null : parseInt(customerKey, 10);
+    if (!walkIn && !Number.isFinite(customerId)) {
+      throw new BadRequestException('customerId must be a number or "walk-in"');
+    }
+
+    const qb = this.saleRepo
+      .createQueryBuilder('sale')
+      .leftJoinAndSelect('sale.customer', 'customer')
+      .leftJoinAndSelect('sale.payments', 'payments')
+      .leftJoinAndSelect('sale.items', 'items')
+      .leftJoinAndSelect('items.product', 'product')
+      .where('sale.paymentStatus != :paid', { paid: PaymentStatus.PAID });
+
+    if (walkIn) qb.andWhere('sale.customerId IS NULL');
+    else qb.andWhere('sale.customerId = :customerId', { customerId });
+
+    const sales = await qb.orderBy('sale.soldAt', 'ASC').getMany();
+    const rows = sales
+      .map((sale) => {
+        const paid = (sale.payments ?? []).reduce((s, p) => s + num(p.amount), 0);
+        const owed = num(sale.totalAmount) - paid;
+        return {
+          id: sale.id,
+          saleNumber: sale.saleNumber,
+          soldAt: sale.soldAt,
+          totalAmount: round2(num(sale.totalAmount)),
+          paid: round2(paid),
+          owed: round2(owed),
+          paymentStatus: sale.paymentStatus,
+          products: [...new Set((sale.items ?? []).map((i) => i.product?.name).filter(Boolean))],
+        };
+      })
+      .filter((r) => r.owed > 0.01);
+
+    const customer = walkIn
+      ? { customerId: null, customer: 'Walk-in (no customer)', phone: null }
+      : {
+          customerId,
+          customer: sales[0]?.customer?.name ?? `Customer #${customerId}`,
+          phone: sales[0]?.customer?.phone ?? null,
+        };
+
+    return {
+      ...customer,
+      totalOwed: round2(rows.reduce((s, r) => s + r.owed, 0)),
+      sales: rows,
+    };
+  }
 }

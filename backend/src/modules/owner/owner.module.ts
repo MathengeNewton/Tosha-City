@@ -10,6 +10,7 @@ import { Product } from '../products/entities/product.entity';
 import { ActivityLog } from '../activity-log/entities/activity-log.entity';
 import { CustomerProductPrice } from '../customers/entities/customer-product-price.entity';
 import { ReportsModule } from '../reports/reports.module';
+import { SalesModule } from '../sales/sales.module';
 import { OwnerDevice } from './entities/owner-device.entity';
 import { OwnerNotification } from './entities/owner-notification.entity';
 import { OwnerController } from './owner.controller';
@@ -33,6 +34,7 @@ import { OwnerNotificationsService } from './owner-notifications.service';
       OwnerNotification,
     ]),
     ReportsModule,
+    SalesModule,
   ],
   controllers: [OwnerController],
   providers: [OwnerSummaryService, OwnerAlertsService, OwnerNotificationsService],

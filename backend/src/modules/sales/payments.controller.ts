@@ -27,15 +27,15 @@ export class PaymentsController {
 
   @Post()
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.CASHIER)
-  @ApiOperation({ summary: 'Record payment for a sale (single line; Cashier/Admin)' })
+  @Roles(UserRole.ADMIN, UserRole.CASHIER, UserRole.OWNER)
+  @ApiOperation({ summary: 'Record payment for a sale (single line; Cashier/Admin/Owner)' })
   create(@Body() createPaymentDto: CreatePaymentDto, @Request() req) {
     return this.paymentsService.createPayment(createPaymentDto, req.user.userId);
   }
 
   @Post('split')
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.CASHIER)
+  @Roles(UserRole.ADMIN, UserRole.CASHIER, UserRole.OWNER)
   @ApiOperation({ summary: 'Record split payment (multiple cash/M-Pesa lines)' })
   createSplit(@Body() dto: CreateSplitPaymentDto, @Request() req) {
     return this.paymentsService.createSplitPayment(dto, req.user.userId);
