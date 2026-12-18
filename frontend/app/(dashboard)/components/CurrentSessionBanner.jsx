@@ -1,48 +1,54 @@
 "use client";
 
 import { useMemo } from "react";
+import { sumReceivedByMethod } from "../../../lib/payments";
 
 /**
  * Shared Current Open Session banner: at-a-glance metrics and sales by product.
  * Props: session (with stats), sales (with items and items.product), onViewSession.
  */
 export default function CurrentSessionBanner({ session, sales, onViewSession }) {
-  const { totalSales, totalRevenue, totalSoldKgs, salesByProduct } = useMemo(() => {
-    const totalSales = sales.length;
-    const paidSales = sales.filter((s) => s.paymentStatus === "PAID");
-    const totalRevenue = paidSales.reduce(
-      (sum, s) => sum + parseFloat(s.totalAmount || 0),
-      0
-    );
+  const { totalSales, totalRevenue, totalSoldKgs, salesByProduct, cash, mpesa, creditOutstanding } =
+    useMemo(() => {
+      const totalSales = sales.length;
+      const paidSales = sales.filter((s) => s.paymentStatus === "PAID");
+      const totalRevenue = paidSales.reduce(
+        (sum, s) => sum + parseFloat(s.totalAmount || 0),
+        0
+      );
+      const byMethod = sumReceivedByMethod(sales);
 
-    let totalSoldKgs = 0;
-    const byProduct = {};
+      let totalSoldKgs = 0;
+      const byProduct = {};
 
-    sales.forEach((sale) => {
-      sale.items?.forEach((item) => {
-        const qty = parseFloat(item.quantity || 0);
-        const rev = parseFloat(item.totalPrice || 0);
-        totalSoldKgs += qty;
-        const productName = item.product?.name || "Unknown";
-        if (!byProduct[productName]) {
-          byProduct[productName] = { name: productName, quantity: 0, revenue: 0 };
-        }
-        byProduct[productName].quantity += qty;
-        byProduct[productName].revenue += rev;
+      sales.forEach((sale) => {
+        sale.items?.forEach((item) => {
+          const qty = parseFloat(item.quantity || 0);
+          const rev = parseFloat(item.totalPrice || 0);
+          totalSoldKgs += qty;
+          const productName = item.product?.name || "Unknown";
+          if (!byProduct[productName]) {
+            byProduct[productName] = { name: productName, quantity: 0, revenue: 0 };
+          }
+          byProduct[productName].quantity += qty;
+          byProduct[productName].revenue += rev;
+        });
       });
-    });
 
-    const salesByProduct = Object.values(byProduct).sort(
-      (a, b) => b.revenue - a.revenue
-    );
+      const salesByProduct = Object.values(byProduct).sort(
+        (a, b) => b.revenue - a.revenue
+      );
 
-    return {
-      totalSales,
-      totalRevenue,
-      totalSoldKgs,
-      salesByProduct,
-    };
-  }, [sales]);
+      return {
+        totalSales,
+        totalRevenue,
+        totalSoldKgs,
+        salesByProduct,
+        cash: byMethod.cash,
+        mpesa: byMethod.mpesa,
+        creditOutstanding: byMethod.creditOutstanding,
+      };
+    }, [sales]);
 
   return (
     <div className="bg-gradient-to-r from-blue-50 to-green-50 rounded-xl shadow-sm border-2 border-blue-200 p-6">
@@ -52,8 +58,8 @@ export default function CurrentSessionBanner({ session, sales, onViewSession }) 
             Current Open Session: {new Date(session.date).toLocaleDateString()}
           </h3>
 
-          {/* Key Metrics - 5 cards, responsive grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          {/* Key Metrics - responsive grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
             <div className="bg-white/70 p-3 rounded-lg border border-blue-100">
               <p className="text-xs text-gray-600 mb-1">Opening Stock</p>
               <p className="text-lg sm:text-xl font-bold text-gray-900">
@@ -89,6 +95,30 @@ export default function CurrentSessionBanner({ session, sales, onViewSession }) 
                   minimumFractionDigits: 2,
                 })}
               </p>
+            </div>
+            <div className="bg-emerald-50 p-3 rounded-lg border border-emerald-200">
+              <p className="text-xs text-emerald-800 mb-1">Cash (till)</p>
+              <p className="text-lg sm:text-xl font-bold text-emerald-900">
+                KES{" "}
+                {cash.toLocaleString("en-KE", {
+                  minimumFractionDigits: 2,
+                })}
+              </p>
+            </div>
+            <div className="bg-sky-50 p-3 rounded-lg border border-sky-200">
+              <p className="text-xs text-sky-800 mb-1">M-Pesa</p>
+              <p className="text-lg sm:text-xl font-bold text-sky-900">
+                KES{" "}
+                {mpesa.toLocaleString("en-KE", {
+                  minimumFractionDigits: 2,
+                })}
+              </p>
+              {creditOutstanding > 0 ? (
+                <p className="text-[11px] text-amber-700 mt-1">
+                  Credit owed KES{" "}
+                  {creditOutstanding.toLocaleString("en-KE", { minimumFractionDigits: 2 })}
+                </p>
+              ) : null}
             </div>
           </div>
 

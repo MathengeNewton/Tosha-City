@@ -17,14 +17,16 @@ import { SaleItem } from './modules/sales/entities/sale-item.entity';
 import { SalePayment } from './modules/sales/entities/sale-payment.entity';
 import { Supplier } from './modules/suppliers/entities/supplier.entity';
 import { Customer } from './modules/customers/entities/customer.entity';
+import { CustomerProductPrice } from './modules/customers/entities/customer-product-price.entity';
 import { ActivityLog } from './modules/activity-log/entities/activity-log.entity';
 import { Partner } from './modules/partners/entities/partner.entity';
 import { StockShare } from './modules/stock-share/entities/stock-share.entity';
+import { Expense } from './modules/expenses/entities/expense.entity';
 import { Recipe } from './modules/recipes/entities/recipe.entity';
 import { RecipeIngredient } from './modules/recipes/entities/recipe-ingredient.entity';
 import { ProductionRun } from './modules/production/entities/production-run.entity';
 import { ProductionRunIngredient } from './modules/production/entities/production-run-ingredient.entity';
-import { SeedService } from './core/seed/seed.service';
+import { SeedModule } from './core/seed/seed.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BranchesModule } from './modules/branches/branches.module';
 import { UsersModule } from './modules/users/users.module';
@@ -43,6 +45,8 @@ import { ActivityLogModule } from './modules/activity-log/activity-log.module';
 import { PartnersModule } from './modules/partners/partners.module';
 import { StockShareModule } from './modules/stock-share/stock-share.module';
 import { RestaurantOrdersModule } from './modules/restaurant-orders/restaurant-orders.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
+import { OwnerModule } from './modules/owner/owner.module';
 import AppConfig from './core/config/app.config';
 
 @Module({
@@ -70,9 +74,11 @@ import AppConfig from './core/config/app.config';
       SalePayment,
       Supplier,
       Customer,
+      CustomerProductPrice,
       ActivityLog,
       Partner,
       StockShare,
+      Expense,
       Recipe,
       RecipeIngredient,
       ProductionRun,
@@ -82,10 +88,6 @@ import AppConfig from './core/config/app.config';
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
         const config = configService.get('app');
-        console.log('JWT Config:', {
-          hasSecret: !!config?.jwt?.secret,
-          expiresIn: config?.jwt?.expiresIn,
-        });
         return {
           secret: config?.jwt?.secret || 'fallback_secret_key',
           signOptions: {
@@ -113,9 +115,12 @@ import AppConfig from './core/config/app.config';
     PartnersModule,
     StockShareModule,
     RestaurantOrdersModule,
+    ExpensesModule,
+    OwnerModule,
+    SeedModule,
   ],
   controllers: [AppController],
-  providers: [AppService, SeedService],
+  providers: [AppService],
 })
 export class AppModule {
   constructor(private configService: ConfigService) {

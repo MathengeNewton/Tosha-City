@@ -1,27 +1,23 @@
 import "./globals.css";
-import { Albert_Sans } from "next/font/google";
 import { AuthProvider } from "../contexts/AuthContext";
-
-const albertSans = Albert_Sans({
-  variable: "--font-albert-sans",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-});
 
 export const metadata = {
   title: "ToshaCity Butchery | Management System",
   description:
     "ToshaCity Butchery Management System — Manage stock, sales, and daily operations for your butchery business.",
   icons: {
-    icon: "/favicon.ico",
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
     shortcut: "/favicon.ico",
-    apple: "/favicon.ico",
+    apple: "/icon.svg",
   },
   openGraph: {
     title: "ToshaCity Butchery | Management System",
     description:
       "Manage your butchery operations efficiently. Track stock, sales, wastage, and generate comprehensive reports.",
-    url: "https://admin.toshacity.co.ke",
+    url: "https://tosha.mangoseasonlabs.co.ke",
     siteName: "ToshaCity Butchery",
     type: "website",
     images: [
@@ -45,7 +41,16 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className={`${albertSans.variable} antialiased`}>
+      <head>
+        {/* Loaded in the browser — avoids Docker build needing Google Fonts network access */}
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@300;400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body className="antialiased">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

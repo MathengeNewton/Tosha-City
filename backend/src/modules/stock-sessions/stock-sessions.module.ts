@@ -18,4 +18,3 @@ import { Branch } from '../branches/entities/branch.entity';
   exports: [StockSessionsService],
 })
 export class StockSessionsModule {}
-

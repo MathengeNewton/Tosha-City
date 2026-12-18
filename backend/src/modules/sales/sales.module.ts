@@ -22,7 +22,7 @@ import { ProductionModule } from '../production/production.module';
     TypeOrmModule.forFeature([Sale, SaleItem, SalePayment, StockEntry, ProductionRun, RestaurantOrder]),
     StockSessionsModule,
     ProductsModule,
-    StockEntriesModule,
+    forwardRef(() => StockEntriesModule),
     CustomersModule,
     ActivityLogModule,
     forwardRef(() => ProductionModule),
@@ -32,4 +32,3 @@ import { ProductionModule } from '../production/production.module';
   exports: [SalesService, PaymentsService],
 })
 export class SalesModule {}
-

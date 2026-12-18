@@ -1,6 +1,7 @@
 import { Controller, Get, Query, UseGuards, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
+import { ReconciliationService } from './reconciliation.service';
 import { RestaurantOrdersService } from '../restaurant-orders/restaurant-orders.service';
 import { ReportFiltersDto } from './dto/report-filters.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -15,8 +16,20 @@ import { UserRole } from '../roles/entities/role.entity';
 export class ReportsController {
   constructor(
     private readonly reportsService: ReportsService,
+    private readonly reconciliationService: ReconciliationService,
     private readonly restaurantOrdersService: RestaurantOrdersService,
   ) {}
+
+  @Get('reconciliation')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.CASHIER)
+  @ApiOperation({
+    summary: 'Short/excess check for a stock session (latest session when no ID is given)',
+  })
+  @ApiQuery({ name: 'sessionId', required: false, type: Number })
+  getReconciliation(@Query('sessionId') sessionId?: string) {
+    return this.reconciliationService.getSessionReconciliation(sessionId ? +sessionId : undefined);
+  }
 
   @Get('sales')
   @UseGuards(RolesGuard)
@@ -68,7 +81,12 @@ export class ReportsController {
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Get daily summary (Admin only)' })
-  @ApiQuery({ name: 'date', required: false, type: String, description: 'Date in YYYY-MM-DD format' })
+  @ApiQuery({
+    name: 'date',
+    required: false,
+    type: String,
+    description: 'Date in YYYY-MM-DD format',
+  })
   getDailySummary(@Query('date') date?: string) {
     return this.reportsService.getDailySummary(date);
   }
@@ -108,4 +126,3 @@ export class ReportsController {
     return this.restaurantOrdersService.getKitchenSummary(+sessionId, req.user);
   }
 }
-

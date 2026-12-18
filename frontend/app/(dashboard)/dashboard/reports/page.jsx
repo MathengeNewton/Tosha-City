@@ -3,21 +3,21 @@ import { useState, useEffect } from "react";
 import { apiClient } from "../../../../lib/api";
 import { toast } from "react-toastify";
 import { exportToExcel } from "../../../../lib/exportExcel";
+import { PageShell, PageHeader } from "../../components/shell";
+import { defaultDateRangeYmd, todayYmd } from "../../../../lib/time";
+import { shareDirectionLabel, shareDirectionBadgeClass, sharePaymentLabel } from "../../../../lib/stockShare";
 
-function localDateStr(d) {
-  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-const defaultReportFilters = () => ({
-  startDate: localDateStr(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)),
-  endDate: localDateStr(new Date()),
-});
+const defaultReportFilters = () => {
+  const { dateFrom, dateTo } = defaultDateRangeYmd(7);
+  return {
+    startDate: dateFrom,
+    endDate: dateTo,
+  };
+};
 
 export default function ReportsPage() {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('sales');
-  const [branches, setBranches] = useState([]);
   const [filters, setFilters] = useState(defaultReportFilters());
   const [salesReport, setSalesReport] = useState(null);
   const [stockReport, setStockReport] = useState(null);
@@ -29,21 +29,8 @@ export default function ReportsPage() {
   const [kitchenSessionId, setKitchenSessionId] = useState("");
 
   useEffect(() => {
-    loadBranches();
-  }, []);
-
-  useEffect(() => {
     loadReports();
   }, [activeTab, filters, kitchenSessionId]);
-
-  const loadBranches = async () => {
-    try {
-      const res = await apiClient.branches.getAll({ activeOnly: true });
-      setBranches(res.data || []);
-    } catch (error) {
-      console.error("Error loading branches:", error);
-    }
-  };
 
   const loadReports = async () => {
     try {
@@ -84,13 +71,11 @@ export default function ReportsPage() {
   };
 
   return (
-    <div className="w-full lg:p-2 space-y-8 bg-gray-50 min-h-screen">
-      <div className="mb-8">
-        <h1 className="text-2xl lg:text-3xl font-bold text-gray-900">
-          Reports & Analytics
-        </h1>
-        <p className="text-gray-600 mt-1">Track branch performance across sales, stock, wastage, stock share, and production.</p>
-      </div>
+    <PageShell className="space-y-8">
+      <PageHeader
+        title="Reports & Analytics"
+        subtitle="Track sales, stock, wastage, stock share, and production."
+      />
 
       {/* Tabs */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200">
@@ -100,9 +85,9 @@ export default function ReportsPage() {
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-6 py-4 text-sm font-medium border-b-2 ${
+                className={`px-6 py-4 text-sm font-medium border-b-2 min-h-[48px] ${
                   activeTab === tab
-                    ? 'border-blue-900 text-blue-900'
+                    ? 'border-[#0D47A1] text-[#0D47A1]'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
@@ -133,7 +118,7 @@ export default function ReportsPage() {
                   onChange={(e) => setKitchenSessionId(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                <p className="text-xs text-gray-500 mt-1">Pork branch session — open orders prep summary.</p>
+                <p className="text-xs text-gray-500 mt-1">Enter a stock session ID for kitchen supply summary.</p>
               </div>
             )}
             {activeTab !== 'weekly' && activeTab !== 'kitchen' && (
@@ -160,23 +145,6 @@ export default function ReportsPage() {
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
-                <div className="min-w-[180px]">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Branch
-                  </label>
-                  <select
-                    value={filters.branchId || ""}
-                    onChange={(e) => setFilters({ ...filters, branchId: e.target.value || undefined })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">All branches</option>
-                    {branches.map((branch) => (
-                      <option key={branch.id} value={branch.id}>
-                        {branch.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
                 <button
                   type="button"
                   onClick={() => setFilters(defaultReportFilters())}
@@ -190,7 +158,7 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  const dateStr = new Date().toISOString().split('T')[0];
+                  const dateStr = todayYmd();
                   const range = `${filters.startDate || ''}-to-${filters.endDate || ''}`.replace(/^\-to\-$/, '');
                   if (activeTab === 'sales' && salesReport?.salesByProduct) {
                     const rows = Object.entries(salesReport.salesByProduct).map(([product, stats]) => ({
@@ -222,6 +190,7 @@ export default function ReportsPage() {
                   } else if (activeTab === 'stock-share' && stockShareReport?.entries) {
                     const rows = stockShareReport.entries.map((e) => ({
                       date: e.recordedAt ? new Date(e.recordedAt).toLocaleDateString() : '',
+                      direction: shareDirectionLabel(e),
                       partner: e.partner,
                       product: e.product,
                       quantity: parseFloat(e.quantity || 0),
@@ -230,7 +199,7 @@ export default function ReportsPage() {
                       notes: e.notes || '',
                     }));
                     exportToExcel(rows, [
-                      { key: 'date', label: 'Date' }, { key: 'partner', label: 'Partner' }, { key: 'product', label: 'Product' },
+                      { key: 'date', label: 'Date' }, { key: 'direction', label: 'Direction' }, { key: 'partner', label: 'Partner' }, { key: 'product', label: 'Product' },
                       { key: 'quantity', label: 'Quantity' }, { key: 'unit', label: 'Unit' }, { key: 'paid', label: 'Paid' }, { key: 'notes', label: 'Notes' },
                     ], `stock-share-report-${range || dateStr}`);
                     toast.success('Excel exported');
@@ -307,7 +276,7 @@ export default function ReportsPage() {
                 <KitchenReportView data={kitchenReport} />
               )}
               {activeTab === 'kitchen' && !kitchenReport && !loading && kitchenSessionId.trim() && (
-                <p className="text-gray-500 text-sm">No data — check session ID or ensure it is a pork branch session.</p>
+                <p className="text-gray-500 text-sm">No data — check the session ID and try again.</p>
               )}
               {activeTab === 'kitchen' && !kitchenSessionId.trim() && !loading && (
                 <p className="text-gray-500 text-sm">Enter a stock session ID to load kitchen prep summary.</p>
@@ -316,7 +285,7 @@ export default function ReportsPage() {
           )}
         </div>
       </div>
-    </div>
+    </PageShell>
   );
 }
 
@@ -326,11 +295,14 @@ function SalesReportView({ data }) {
   const totalRevenue = parseFloat(data.summary?.totalRevenue) || 0;
   const unpaidAmount = parseFloat(data.summary?.unpaidAmount) || 0;
   const paidSales = Number(data.summary?.paidSales) || 0;
+  const cash = parseFloat(data.summary?.cash) || 0;
+  const mpesa = parseFloat(data.summary?.mpesa) || 0;
+  const creditOutstanding = parseFloat(data.summary?.creditOutstanding) || 0;
   const byBranch = data.byBranch || [];
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
           <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Total Sales</p>
           <p className="mt-1 text-2xl font-bold text-gray-900 tabular-nums">{totalSales}</p>
@@ -341,10 +313,22 @@ function SalesReportView({ data }) {
             KES {totalRevenue.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
           </p>
         </div>
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 shadow-sm">
+          <p className="text-sm font-medium text-emerald-800 uppercase tracking-wide">Cash (till)</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-900 tabular-nums">
+            KES {cash.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
+          </p>
+        </div>
+        <div className="bg-sky-50 border border-sky-200 rounded-xl p-5 shadow-sm">
+          <p className="text-sm font-medium text-sky-800 uppercase tracking-wide">M-Pesa</p>
+          <p className="mt-1 text-2xl font-bold text-sky-900 tabular-nums">
+            KES {mpesa.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
+          </p>
+        </div>
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
-          <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Unpaid Amount</p>
+          <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Still on credit</p>
           <p className="mt-1 text-2xl font-bold text-amber-700 tabular-nums">
-            KES {unpaidAmount.toLocaleString('en-KE', { minimumFractionDigits: 2 })}
+            KES {(creditOutstanding || unpaidAmount).toLocaleString('en-KE', { minimumFractionDigits: 2 })}
           </p>
         </div>
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
@@ -645,11 +629,17 @@ function StockShareReportView({ data }) {
 
   return (
     <div className="space-y-8">
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
-          <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Total Shared (kg)</p>
+          <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Given Out (kg)</p>
           <p className="mt-1 text-2xl font-bold text-gray-900 tabular-nums">
-            {Number(summary.totalQuantity || 0).toFixed(2)}
+            {Number(summary.totalOutgoing || 0).toFixed(2)}
+          </p>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
+          <p className="text-sm font-medium text-gray-500 uppercase tracking-wide">Received (kg)</p>
+          <p className="mt-1 text-2xl font-bold text-gray-900 tabular-nums">
+            {Number(summary.totalIncoming || 0).toFixed(2)}
           </p>
         </div>
         <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
@@ -674,19 +664,21 @@ function StockShareReportView({ data }) {
               <thead className="bg-gray-50">
                 <tr>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Partner</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Quantity (kg)</th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Given Out (kg)</th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Received (kg)</th>
                   <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Entries</th>
                   <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Paid / Unpaid</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
                 {byPartner.length === 0 ? (
-                  <tr><td colSpan={4} className="px-4 py-6 text-center text-gray-500">No data</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-6 text-center text-gray-500">No data</td></tr>
                 ) : (
                   byPartner.map((row) => (
                     <tr key={row.partner} className="hover:bg-gray-50/50">
                       <td className="px-4 py-3 text-sm font-medium text-gray-900">{row.partner}</td>
-                      <td className="px-4 py-3 text-sm text-right tabular-nums">{Number(row.quantity || 0).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-sm text-right tabular-nums">{Number(row.outgoingQuantity || 0).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-sm text-right tabular-nums">{Number(row.incomingQuantity || 0).toFixed(2)}</td>
                       <td className="px-4 py-3 text-sm text-right tabular-nums">{row.entries ?? 0}</td>
                       <td className="px-4 py-3 text-sm text-right text-gray-600">{row.paid ?? 0} / {row.unpaid ?? 0}</td>
                     </tr>
@@ -703,18 +695,20 @@ function StockShareReportView({ data }) {
               <thead className="bg-gray-50">
                 <tr>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Product</th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Quantity (kg)</th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Given Out (kg)</th>
+                  <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Received (kg)</th>
                   <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Entries</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
                 {byProduct.length === 0 ? (
-                  <tr><td colSpan={3} className="px-4 py-6 text-center text-gray-500">No data</td></tr>
+                  <tr><td colSpan={4} className="px-4 py-6 text-center text-gray-500">No data</td></tr>
                 ) : (
                   byProduct.map((row) => (
                     <tr key={row.product} className="hover:bg-gray-50/50">
                       <td className="px-4 py-3 text-sm font-medium text-gray-900">{row.product}</td>
-                      <td className="px-4 py-3 text-sm text-right tabular-nums">{Number(row.quantity || 0).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-sm text-right tabular-nums">{Number(row.outgoingQuantity || 0).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-sm text-right tabular-nums">{Number(row.incomingQuantity || 0).toFixed(2)}</td>
                       <td className="px-4 py-3 text-sm text-right tabular-nums">{row.entries ?? 0}</td>
                     </tr>
                   ))
@@ -732,23 +726,29 @@ function StockShareReportView({ data }) {
             <thead className="bg-gray-50">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Direction</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Partner</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Product</th>
                 <th className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Qty</th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Paid</th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Payment</th>
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {entries.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-6 text-center text-gray-500">No entries in this period</td></tr>
+                <tr><td colSpan={6} className="px-4 py-6 text-center text-gray-500">No entries in this period</td></tr>
               ) : (
                 entries.map((e) => (
                   <tr key={e.id} className="hover:bg-gray-50/50">
                     <td className="px-4 py-3 text-sm text-gray-900">{e.recordedAt ? new Date(e.recordedAt).toLocaleDateString() : '–'}</td>
+                    <td className="px-4 py-3">
+                      <span className={`px-2 py-1 text-xs font-semibold rounded-full ${shareDirectionBadgeClass(e)}`}>
+                        {shareDirectionLabel(e)}
+                      </span>
+                    </td>
                     <td className="px-4 py-3 text-sm font-medium text-gray-900">{e.partner || '–'}</td>
                     <td className="px-4 py-3 text-sm text-gray-700">{e.product || '–'}</td>
                     <td className="px-4 py-3 text-sm text-right tabular-nums">{Number(e.quantity || 0).toFixed(2)} {e.unit || 'kg'}</td>
-                    <td className="px-4 py-3"><span className={e.paid ? 'text-green-600 font-medium' : 'text-amber-600'}>{e.paid ? 'Yes' : 'No'}</span></td>
+                    <td className="px-4 py-3"><span className={e.paid ? 'text-green-600 font-medium' : 'text-amber-600'}>{sharePaymentLabel(e)}</span></td>
                   </tr>
                 ))
               )}

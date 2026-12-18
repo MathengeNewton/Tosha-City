@@ -79,7 +79,6 @@ export class StockSessionsController {
     @Query('branchId') branchId?: string,
   ) {
     const scopedBranchId = isAdminUser(req.user) ? (branchId ? +branchId : undefined) : req.user.branchId;
-    // If any filter is provided, use findAllWithStats, otherwise use simple findAll
     if (dateFrom || dateTo || status || scopedBranchId) {
       return this.stockSessionsService.findAllWithStats(dateFrom, dateTo, status, scopedBranchId);
     }
@@ -101,4 +100,3 @@ export class StockSessionsController {
     return this.stockSessionsService.findOne(+id, scopedBranchId);
   }
 }
-

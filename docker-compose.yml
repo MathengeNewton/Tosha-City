@@ -9,6 +9,7 @@ services:
     image: postgres:15
     restart: always
     environment:
+      TZ: Africa/Nairobi
       POSTGRES_USER: ${DATABASE_USER:-toshacity}
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-toshacity_pass}
       POSTGRES_DB: ${DATABASE_NAME:-toshacity_butchery}
@@ -35,6 +36,8 @@ services:
         condition: service_healthy
     restart: always
     environment:
+      TZ: Africa/Nairobi
+      APP_TIMEZONE: Africa/Nairobi
       DATABASE_HOST: db
       DATABASE_PORT: 5432
       DATABASE_USER: ${DATABASE_USER:-toshacity}
@@ -45,6 +48,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-default_secret_key_change_in_production}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3015}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8081,http://127.0.0.1:8081,http://localhost:19006,http://127.0.0.1:19006,http://localhost:8082,http://127.0.0.1:8082}
     ports:
       - "4515:3000"
     command: npm run start:prod

@@ -34,8 +34,7 @@ export class UsersService {
 
   async create(createDto: CreateUserDto): Promise<User> {
     this.logger.log(`[CreateUser] Input data: ${JSON.stringify(createDto)}`);
-    
-    // Handle roles
+
     let roles: Role[] = [];
     if (createDto.roleIds && Array.isArray(createDto.roleIds) && createDto.roleIds.length > 0) {
       roles = await this.roleRepo.findBy({ id: In(createDto.roleIds) });
@@ -55,8 +54,6 @@ export class UsersService {
     if (!hasAdminRole && !branch) {
       throw new BadRequestException('Branch is required for non-admin users');
     }
-    
-    // Generate unique email if not provided
     let finalEmail = createDto.email;
     if (!finalEmail) {
       let emailAttempt = `${createDto.username}@toshacity.co.ke`;
@@ -76,12 +73,8 @@ export class UsersService {
       roles,
       branchId: branch?.id ?? null,
     });
-    
-    this.logger.log(`[CreateUser] User entity before save: ${JSON.stringify(user)}`);
+
     const savedUser = await this.userRepo.save(user);
-    this.logger.log(`[CreateUser] User saved: ${JSON.stringify(savedUser)}`);
-    
-    // Return the full user entity with relations
     const fullUser = await this.userRepo.findOne({
       where: { id: savedUser.id },
       relations: ['roles', 'branch'],
@@ -127,7 +120,6 @@ export class UsersService {
     if (!hasAdminRole && !user.branchId) {
       throw new BadRequestException('Branch is required for non-admin users');
     }
-
     Object.assign(user, updateData);
     await this.userRepo.save(user);
     return this.findOne(id);
@@ -137,34 +129,26 @@ export class UsersService {
     await this.userRepo.delete(id);
   }
 
-  async assignRoles(userId: number, roles:UserRole[]): Promise<User> {
+  async assignRoles(userId: number, roles: UserRole[]): Promise<User> {
     const user = await this.findOne(userId);
     const foundRoles = await this.roleRepo.findBy({ name: In(roles) });
     user.roles = foundRoles;
     return this.userRepo.save(user);
   }
 
-  /**
-   * Search users by username or email
-   */
   async search(query: string, limit: number = 20): Promise<User[]> {
     if (!query || query.trim().length < 2) {
       return [];
     }
 
     const searchTerm = `%${query.trim()}%`;
-    
+
     return this.userRepo.find({
-      where: [
-        { username: Like(searchTerm) },
-        { email: Like(searchTerm) },
-      ],
+      where: [{ username: Like(searchTerm) }, { email: Like(searchTerm) }],
       relations: ['roles', 'branch'],
       loadEagerRelations: true,
       take: limit,
-      order: {
-        username: 'ASC',
-      },
+      order: { username: 'ASC' },
     });
   }
 

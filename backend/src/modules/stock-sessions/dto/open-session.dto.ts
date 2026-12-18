@@ -12,4 +12,3 @@ export class OpenSessionDto {
   @IsNumber()
   branchId?: number;
 }
-

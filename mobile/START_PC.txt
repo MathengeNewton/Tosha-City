@@ -1,0 +1,6 @@
+Paste this in the Cursor terminal (the one that shows your username@HP-EliteBook):
+
+cd ~/Desktop/toshacity/Tosha-City/mobile && ./start-pc.sh
+
+Then open Chrome: http://localhost:8081
+Login: admin / admin123

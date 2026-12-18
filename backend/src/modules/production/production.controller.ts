@@ -49,6 +49,22 @@ export class ProductionController {
     return this.productionService.findAll(sessionId ? +sessionId : undefined, scopedBranchId);
   }
 
+  @Get('availability')
+  @ApiOperation({ summary: 'Produced quantity available to sell this session' })
+  @ApiQuery({ name: 'sessionId', required: true, type: Number })
+  @ApiQuery({ name: 'productId', required: true, type: Number })
+  getAvailability(@Query('sessionId') sessionId: string, @Query('productId') productId: string) {
+    return this.productionService.getProducedAvailability(+sessionId, +productId);
+  }
+
+  @Get('ingredient-stock')
+  @ApiOperation({ summary: 'Session stock available for a raw ingredient product' })
+  @ApiQuery({ name: 'sessionId', required: true, type: Number })
+  @ApiQuery({ name: 'productId', required: true, type: Number })
+  getIngredientStock(@Query('sessionId') sessionId: string, @Query('productId') productId: string) {
+    return this.productionService.getIngredientStock(+sessionId, +productId);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get a production run by ID' })
   findOne(@Param('id') id: string) {

@@ -18,8 +18,16 @@ export enum ProductCategory {
   CONSUMABLE = 'CONSUMABLE',
 }
 
+export enum ProductSegment {
+  MEAT = 'MEAT',
+  PREPARED = 'PREPARED',
+  RETAIL = 'RETAIL',
+  KITCHEN_SUPPLY = 'KITCHEN_SUPPLY',
+}
+
 export enum ProductSaleMode {
   WEIGHT = 'WEIGHT',
+  UNIT = 'UNIT',
   PORTION = 'PORTION',
   CUP = 'CUP',
   PIECE = 'PIECE',
@@ -55,6 +63,14 @@ export class Product {
   })
   category: ProductCategory;
 
+  @ApiProperty({ description: 'Business segment', enum: ProductSegment })
+  @Column({
+    type: 'enum',
+    enum: ProductSegment,
+    default: ProductSegment.MEAT,
+  })
+  segment: ProductSegment;
+
   @ApiProperty({ description: 'How the product is sold', enum: ProductSaleMode, example: ProductSaleMode.WEIGHT })
   @Column({
     type: 'enum',
@@ -88,7 +104,6 @@ export class Product {
   @UpdateDateColumn()
   updatedAt: Date;
 
-  // Relationships
   @OneToMany(() => StockEntry, (entry) => entry.product)
   stockEntries: StockEntry[];
 
@@ -98,4 +113,3 @@ export class Product {
   @OneToMany(() => Product, (product) => product.parentProduct)
   byproducts: Product[];
 }
-

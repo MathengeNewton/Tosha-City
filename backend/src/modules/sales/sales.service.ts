@@ -1,4 +1,11 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  forwardRef,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Sale } from './entities/sale.entity';
@@ -18,6 +25,7 @@ import { UserRole } from '../roles/entities/role.entity';
 import { ProductCategory } from '../products/entities/product.entity';
 import { ProductionRun } from '../production/entities/production-run.entity';
 import { RestaurantOrder, RestaurantOrderStatus } from '../restaurant-orders/entities/restaurant-order.entity';
+import { ProductionService } from '../production/production.service';
 
 type RequestUser = {
   userId: number;
@@ -46,6 +54,8 @@ export class SalesService {
     private stockEntriesService: StockEntriesService,
     private customersService: CustomersService,
     private activityLog: ActivityLogService,
+    @Inject(forwardRef(() => ProductionService))
+    private productionService: ProductionService,
   ) {}
 
   private isAdmin(user?: RequestUser): boolean {
@@ -118,17 +128,10 @@ export class SalesService {
       if (!createSaleDto.customerId || !customer) {
         throw new BadRequestException('Customer is required for credit sales');
       }
-      if (customer.type !== 'CREDIT') {
-        throw new BadRequestException('Customer must be a credit customer for credit sales');
-      }
-      // Check credit limit
-      const outstandingBalance = await this.customersService.getOutstandingBalance(customer.id);
-      if (customer.creditLimit && outstandingBalance >= customer.creditLimit) {
-        throw new BadRequestException(`Customer has reached credit limit of ${customer.creditLimit}`);
+      if (!this.customersService.customerHasCredit(customer)) {
+        throw new BadRequestException('Customer must have credit enabled for credit sales');
       }
     }
-
-    const isWholesaleSale = customer?.type === 'WHOLESALE';
 
     // Calculate totals and validate stock
     let totalAmount = 0;
@@ -137,9 +140,7 @@ export class SalesService {
 
     for (const itemDto of createSaleDto.items) {
       const product = await this.productsService.findOne(itemDto.productId);
-      const unitPrice =
-        itemDto.unitPrice ??
-        (isWholesaleSale ? Number(product.wholesalePrice ?? product.defaultPrice) : Number(product.defaultPrice));
+      const unitPrice = itemDto.unitPrice ?? (await this.customersService.resolveUnitPrice(customer, product));
       const itemTotal = itemDto.quantity * unitPrice;
       totalAmount += itemTotal;
 
@@ -149,13 +150,16 @@ export class SalesService {
         ? await this.productsService.findOne(product.parentProductId)
         : product;
 
-      const availableStock =
-        product.category === ProductCategory.PRODUCTION_ITEM
-          ? await this.getProducedAvailableStock(createSaleDto.sessionId, itemDto.productId)
-          : await this.getAvailableStock(createSaleDto.sessionId, stockProductId);
+      const availableStock = await this.resolveAvailableQuantity(
+        createSaleDto.sessionId,
+        stockProductId,
+        stockProduct.category,
+      );
       if (availableStock < itemDto.quantity) {
+        const stockLabel =
+          stockProduct.category === ProductCategory.PRODUCTION_ITEM ? 'produced' : 'available';
         throw new BadRequestException(
-          `Insufficient stock for ${product.name}. Available: ${availableStock} ${product.unit}, Requested: ${itemDto.quantity} ${product.unit}`,
+          `Insufficient ${stockLabel} stock for ${product.name}. Available: ${availableStock} ${stockProduct.unit}, Requested: ${itemDto.quantity} ${stockProduct.unit}`,
         );
       }
 
@@ -294,7 +298,9 @@ export class SalesService {
       .leftJoinAndSelect('sale.items', 'items')
       .leftJoinAndSelect('items.product', 'product')
       .leftJoinAndSelect('sale.soldBy', 'soldBy')
-      .leftJoinAndSelect('sale.session', 'session');
+      .leftJoinAndSelect('sale.session', 'session')
+      .leftJoinAndSelect('sale.customer', 'customer')
+      .leftJoinAndSelect('sale.payments', 'payments');
 
     if (sessionId) {
       query.where('sale.sessionId = :sessionId', { sessionId });
@@ -324,7 +330,16 @@ export class SalesService {
   async findOne(id: number, user?: RequestUser): Promise<Sale> {
     const sale = await this.saleRepository.findOne({
       where: { id },
-      relations: ['items', 'items.product', 'soldBy', 'session', 'payment', 'payment.receivedBy', 'branch'],
+      relations: [
+        'items',
+        'items.product',
+        'soldBy',
+        'session',
+        'customer',
+        'payments',
+        'payments.receivedBy',
+        'branch',
+      ],
     });
 
     if (!sale) {
@@ -335,9 +350,14 @@ export class SalesService {
     return sale;
   }
 
-  async getPaymentForSale(saleId: number, user?: RequestUser): Promise<SalePayment | null> {
+  async getPaymentsForSale(saleId: number, user?: RequestUser): Promise<SalePayment[]> {
     const sale = await this.findOne(saleId, user);
-    return sale.payment || null;
+    return sale.payments || [];
+  }
+
+  async getPaymentForSale(saleId: number, user?: RequestUser): Promise<SalePayment | null> {
+    const payments = await this.getPaymentsForSale(saleId, user);
+    return payments[0] ?? null;
   }
 
   async generatePlainTextReceipt(saleId: number, user?: RequestUser): Promise<string> {
@@ -400,13 +420,23 @@ export class SalesService {
     const totalPadding = ' '.repeat(28 - totalLabel.length - totalPriceStr.length);
     lines.push(`${totalLabel}${totalPadding}${totalPriceStr}`);
 
-    // Payment method
-    const paymentMethod = sale.paymentMethod || 'CASH';
-    lines.push(`PAYMENT: ${paymentMethod}`);
-
-    // MPESA reference if applicable
-    if (sale.payment && sale.payment.method === 'MPESA' && sale.payment.mpesaReference) {
-      lines.push(`MPESA REF: ${sale.payment.mpesaReference}`);
+    const payments = sale.payments || [];
+    if (payments.length === 0) {
+      lines.push(`PAYMENT: ${sale.paymentMethod || 'CASH'}`);
+    } else if (payments.length === 1) {
+      lines.push(`PAYMENT: ${payments[0].method}`);
+      if (payments[0].method === 'MPESA' && payments[0].mpesaReference) {
+        lines.push(`MPESA REF: ${payments[0].mpesaReference}`);
+      }
+    } else {
+      lines.push('PAYMENT:');
+      for (const p of payments) {
+        const amt = Number(p.amount).toFixed(2);
+        lines.push(`  ${p.method} ${amt}`);
+        if (p.method === 'MPESA' && p.mpesaReference) {
+          lines.push(`    REF: ${p.mpesaReference}`);
+        }
+      }
     }
 
     // Footer
@@ -424,6 +454,7 @@ export class SalesService {
         throw new BadRequestException('Cannot update a paid sale');
       }
 
+      const previousPaymentMethod = sale.paymentMethod;
       if (updateSaleDto.paymentMethod) {
         sale.paymentMethod = updateSaleDto.paymentMethod;
       }
@@ -434,7 +465,12 @@ export class SalesService {
         action: 'SALE_UPDATED',
         entityType: 'sale',
         entityId: id,
-        details: { ...updateSaleDto } as Record<string, unknown>,
+        details: {
+          ...updateSaleDto,
+          saleNumber: sale.saleNumber,
+          totalAmount: Number(sale.totalAmount),
+          previousPaymentMethod,
+        } as Record<string, unknown>,
         success: true,
       });
       return saved;
@@ -466,7 +502,21 @@ export class SalesService {
         action: 'SALE_DELETED',
         entityType: 'sale',
         entityId: id,
-        details: { saleNumber: sale.saleNumber },
+        details: {
+          saleNumber: sale.saleNumber,
+          sessionId: sale.sessionId,
+          totalAmount: Number(sale.totalAmount),
+          paymentMethod: sale.paymentMethod,
+          paymentStatus: sale.paymentStatus,
+          customer: sale.customer?.name ?? null,
+          soldAt: sale.soldAt,
+          items: (sale.items ?? []).map((i) => ({
+            product: i.product?.name,
+            quantity: Number(i.quantity),
+            unitPrice: Number(i.unitPrice),
+            totalPrice: Number(i.totalPrice),
+          })),
+        },
         success: true,
       });
     } catch (e: any) {
@@ -532,6 +582,39 @@ export class SalesService {
 
     const sequence = String(nextSequence).padStart(4, '0');
     return `${yearPrefix}${sequence}`;
+  }
+
+  async resolveAvailableQuantity(
+    sessionId: number,
+    productId: number,
+    category?: ProductCategory,
+  ): Promise<number> {
+    if (category === ProductCategory.PRODUCTION_ITEM) {
+      return this.productionService.getProducedAvailability(sessionId, productId);
+    }
+    return this.getAvailableStock(sessionId, productId);
+  }
+
+  async getProductAvailability(
+    sessionId: number,
+    productId: number,
+  ): Promise<{ available: number; unit: string; source: 'produced' | 'stock' }> {
+    const product = await this.productsService.findOne(productId);
+    const stockProductId = product.parentProductId || productId;
+    const stockProduct = product.parentProductId
+      ? await this.productsService.findOne(product.parentProductId)
+      : product;
+    const available = await this.resolveAvailableQuantity(
+      sessionId,
+      stockProductId,
+      stockProduct.category,
+    );
+    return {
+      available,
+      unit: stockProduct.unit,
+      source:
+        stockProduct.category === ProductCategory.PRODUCTION_ITEM ? 'produced' : 'stock',
+    };
   }
 
   async getAvailableStock(sessionId: number, productId: number): Promise<number> {

@@ -6,10 +6,37 @@ import { SaleItem } from '../sales/entities/sale-item.entity';
 import { StockEntry } from '../stock-entries/entities/stock-entry.entity';
 import { StockEntryType } from '../stock-entries/entities/stock-entry.entity';
 import { Product } from '../products/entities/product.entity';
-import { StockShare } from '../stock-share/entities/stock-share.entity';
+import { StockShare, ShareDirection } from '../stock-share/entities/stock-share.entity';
 import { ProductionRun } from '../production/entities/production-run.entity';
 import { ReportFiltersDto } from './dto/report-filters.dto';
-import { PaymentStatus } from '../sales/entities/payment.enums';
+import { PaymentMethod, PaymentStatus } from '../sales/entities/payment.enums';
+
+function sumPaymentsByMethod(sales: Sale[]) {
+  let cash = 0;
+  let mpesa = 0;
+  let other = 0;
+  let creditOutstanding = 0;
+  for (const sale of sales) {
+    const total = Number(sale.totalAmount || 0);
+    let paid = 0;
+    for (const payment of sale.payments ?? []) {
+      const amount = Number(payment.amount || 0);
+      paid += amount;
+      if (payment.method === PaymentMethod.CASH) cash += amount;
+      else if (payment.method === PaymentMethod.MPESA) mpesa += amount;
+      else other += amount;
+    }
+    creditOutstanding += Math.max(0, total - paid);
+  }
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    cash: round2(cash),
+    mpesa: round2(mpesa),
+    other: round2(other),
+    creditOutstanding: round2(creditOutstanding),
+    totalReceived: round2(cash + mpesa + other),
+  };
+}
 
 @Injectable()
 export class ReportsService {
@@ -34,7 +61,7 @@ export class ReportsService {
       .leftJoinAndSelect('sale.branch', 'branch')
       .leftJoinAndSelect('sale.items', 'items')
       .leftJoinAndSelect('items.product', 'product')
-      .leftJoinAndSelect('sale.payment', 'payment');
+      .leftJoinAndSelect('sale.payments', 'payments');
 
     if (filters.startDate && filters.endDate) {
       query.where('DATE(sale.soldAt) BETWEEN :startDate AND :endDate', {
@@ -154,6 +181,8 @@ export class ReportsService {
       });
     });
 
+    const byMethod = sumPaymentsByMethod(sales);
+
     return {
       summary: {
         totalSales,
@@ -161,6 +190,11 @@ export class ReportsService {
         unpaidAmount,
         paidSales: sales.filter((s) => s.paymentStatus === PaymentStatus.PAID).length,
         unpaidSales: sales.filter((s) => s.paymentStatus === PaymentStatus.PENDING).length,
+        cash: byMethod.cash,
+        mpesa: byMethod.mpesa,
+        other: byMethod.other,
+        creditOutstanding: byMethod.creditOutstanding,
+        totalReceived: byMethod.totalReceived,
       },
       byBranch: Object.entries(byBranch)
         .map(([branch, data]) => ({ branch, ...data }))
@@ -189,7 +223,7 @@ export class ReportsService {
       .leftJoinAndSelect('session.branch', 'branch');
 
     if (filters.startDate && filters.endDate) {
-      query.where('DATE(entry.recordedAt) BETWEEN :startDate AND :endDate', {
+      query.where('session.date BETWEEN :startDate AND :endDate', {
         startDate: filters.startDate,
         endDate: filters.endDate,
       });
@@ -383,7 +417,7 @@ export class ReportsService {
       .where('entry.type = :type', { type: StockEntryType.WASTAGE });
 
     if (filters.startDate && filters.endDate) {
-      query.andWhere('DATE(entry.recordedAt) BETWEEN :startDate AND :endDate', {
+      query.andWhere('session.date BETWEEN :startDate AND :endDate', {
         startDate: filters.startDate,
         endDate: filters.endDate,
       });
@@ -397,7 +431,10 @@ export class ReportsService {
       query.andWhere('session.branchId = :branchId', { branchId: filters.branchId });
     }
 
-    const wastageEntries = await query.orderBy('entry.recordedAt', 'DESC').getMany();
+    const wastageEntries = await query
+      .orderBy('session.date', 'DESC')
+      .addOrderBy('entry.recordedAt', 'DESC')
+      .getMany();
 
     // Group by product
     const wastageByProduct = {};
@@ -418,7 +455,8 @@ export class ReportsService {
         id: entry.id,
         quantity: entry.quantity,
         unit: entry.unit,
-        date: entry.recordedAt,
+        date: entry.session?.date ?? entry.recordedAt,
+        recordedAt: entry.recordedAt,
         notes: entry.notes,
         photoUrl: entry.photoUrl,
       });
@@ -436,7 +474,8 @@ export class ReportsService {
         product: e.product?.name,
         quantity: e.quantity,
         unit: e.unit,
-        date: e.recordedAt,
+        date: e.session?.date ?? e.recordedAt,
+        recordedAt: e.recordedAt,
         notes: e.notes,
         photoUrl: e.photoUrl,
       })),
@@ -477,31 +516,69 @@ export class ReportsService {
 
     const shares = await query.getMany();
 
+    const isIncoming = (s: StockShare) => s.direction === ShareDirection.INCOMING;
     const totalQuantity = shares.reduce((sum, s) => sum + Number(s.quantity), 0);
-    const byPartner: Record<string, { partnerId: number; quantity: number; entries: number; paid: number; unpaid: number }> = {};
-    const byProduct: Record<string, { productId: number; quantity: number; entries: number }> = {};
+    const totalOutgoing = shares.filter((s) => !isIncoming(s)).reduce((sum, s) => sum + Number(s.quantity), 0);
+    const totalIncoming = shares.filter(isIncoming).reduce((sum, s) => sum + Number(s.quantity), 0);
+    const byPartner: Record<
+      string,
+      {
+        partnerId: number;
+        quantity: number;
+        outgoingQuantity: number;
+        incomingQuantity: number;
+        entries: number;
+        paid: number;
+        unpaid: number;
+      }
+    > = {};
+    const byProduct: Record<
+      string,
+      { productId: number; quantity: number; outgoingQuantity: number; incomingQuantity: number; entries: number }
+    > = {};
 
     shares.forEach((s) => {
+      const qty = Number(s.quantity);
       const partnerName = s.partner?.name || 'Unknown';
       if (!byPartner[partnerName]) {
-        byPartner[partnerName] = { partnerId: s.partnerId, quantity: 0, entries: 0, paid: 0, unpaid: 0 };
+        byPartner[partnerName] = {
+          partnerId: s.partnerId,
+          quantity: 0,
+          outgoingQuantity: 0,
+          incomingQuantity: 0,
+          entries: 0,
+          paid: 0,
+          unpaid: 0,
+        };
       }
-      byPartner[partnerName].quantity += Number(s.quantity);
+      byPartner[partnerName].quantity += qty;
+      if (isIncoming(s)) byPartner[partnerName].incomingQuantity += qty;
+      else byPartner[partnerName].outgoingQuantity += qty;
       byPartner[partnerName].entries += 1;
       if (s.paid) byPartner[partnerName].paid += 1;
       else byPartner[partnerName].unpaid += 1;
 
       const productName = s.product?.name || 'Unknown';
       if (!byProduct[productName]) {
-        byProduct[productName] = { productId: s.productId, quantity: 0, entries: 0 };
+        byProduct[productName] = {
+          productId: s.productId,
+          quantity: 0,
+          outgoingQuantity: 0,
+          incomingQuantity: 0,
+          entries: 0,
+        };
       }
-      byProduct[productName].quantity += Number(s.quantity);
+      byProduct[productName].quantity += qty;
+      if (isIncoming(s)) byProduct[productName].incomingQuantity += qty;
+      else byProduct[productName].outgoingQuantity += qty;
       byProduct[productName].entries += 1;
     });
 
     return {
       summary: {
         totalQuantity,
+        totalOutgoing,
+        totalIncoming,
         totalEntries: shares.length,
         partnersCount: Object.keys(byPartner).length,
         productsCount: Object.keys(byProduct).length,
@@ -510,6 +587,7 @@ export class ReportsService {
       byProduct: Object.entries(byProduct).map(([name, data]) => ({ product: name, ...data })),
       entries: shares.map((s) => ({
         id: s.id,
+        direction: s.direction,
         partner: s.partner?.name,
         product: s.product?.name,
         quantity: s.quantity,
@@ -809,6 +887,7 @@ export class ReportsService {
       .createQueryBuilder('sale')
       .leftJoinAndSelect('sale.items', 'items')
       .leftJoinAndSelect('items.product', 'product')
+      .leftJoinAndSelect('sale.payments', 'payments')
       .where('sale.soldAt >= :start AND sale.soldAt < :end', {
         start: targetDate,
         end: nextDate,
@@ -861,6 +940,8 @@ export class ReportsService {
       }
     });
 
+    const byMethod = sumPaymentsByMethod(sales);
+
     return {
       date: targetDate.toISOString().split('T')[0],
       sales: {
@@ -871,6 +952,11 @@ export class ReportsService {
         totalByPrice: totalRevenueByPrice,
         totalByKgs: totalQuantity,
         byProduct: salesByProduct,
+        cash: byMethod.cash,
+        mpesa: byMethod.mpesa,
+        other: byMethod.other,
+        creditOutstanding: byMethod.creditOutstanding,
+        totalReceived: byMethod.totalReceived,
       },
       stock: {
         entries: stockEntries.length,

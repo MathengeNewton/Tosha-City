@@ -7,7 +7,6 @@ import {
   JoinColumn,
   CreateDateColumn,
   UpdateDateColumn,
-  Index,
 } from 'typeorm';
 import { ApiProperty } from '@nestjs/swagger';
 import { User } from '../../users/entities/user.entity';
@@ -73,11 +72,9 @@ export class StockSession {
   @UpdateDateColumn()
   updatedAt: Date;
 
-  // Relationships
   @OneToMany(() => StockEntry, (entry) => entry.session)
   stockEntries: StockEntry[];
 
   @OneToMany(() => Sale, (sale) => sale.session)
   sales: Sale[];
 }
-
