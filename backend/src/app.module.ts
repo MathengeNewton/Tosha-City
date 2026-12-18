@@ -16,20 +16,34 @@ import { SaleItem } from './modules/sales/entities/sale-item.entity';
 import { SalePayment } from './modules/sales/entities/sale-payment.entity';
 import { Supplier } from './modules/suppliers/entities/supplier.entity';
 import { Customer } from './modules/customers/entities/customer.entity';
+import { CustomerProductPrice } from './modules/customers/entities/customer-product-price.entity';
 import { ActivityLog } from './modules/activity-log/entities/activity-log.entity';
-import { SeedService } from './core/seed/seed.service';
+import { Partner } from './modules/partners/entities/partner.entity';
+import { StockShare } from './modules/stock-share/entities/stock-share.entity';
+import { Expense } from './modules/expenses/entities/expense.entity';
+import { Recipe } from './modules/recipes/entities/recipe.entity';
+import { RecipeIngredient } from './modules/recipes/entities/recipe-ingredient.entity';
+import { ProductionRun } from './modules/production/entities/production-run.entity';
+import { ProductionRunIngredient } from './modules/production/entities/production-run-ingredient.entity';
+import { SeedModule } from './core/seed/seed.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { ProductsModule } from './modules/products/products.module';
+import { RecipesModule } from './modules/recipes/recipes.module';
 import { StockSessionsModule } from './modules/stock-sessions/stock-sessions.module';
 import { StockEntriesModule } from './modules/stock-entries/stock-entries.module';
 import { SalesModule } from './modules/sales/sales.module';
+import { ProductionModule } from './modules/production/production.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SuppliersModule } from './modules/suppliers/suppliers.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { ActivityLogModule } from './modules/activity-log/activity-log.module';
+import { PartnersModule } from './modules/partners/partners.module';
+import { StockShareModule } from './modules/stock-share/stock-share.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
+import { OwnerModule } from './modules/owner/owner.module';
 import AppConfig from './core/config/app.config';
 
 @Module({
@@ -56,16 +70,20 @@ import AppConfig from './core/config/app.config';
       SalePayment,
       Supplier,
       Customer,
+      CustomerProductPrice,
       ActivityLog,
+      Partner,
+      StockShare,
+      Expense,
+      Recipe,
+      RecipeIngredient,
+      ProductionRun,
+      ProductionRunIngredient,
     ]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
         const config = configService.get('app');
-        console.log('JWT Config:', {
-          hasSecret: !!config?.jwt?.secret,
-          expiresIn: config?.jwt?.expiresIn,
-        });
         return {
           secret: config?.jwt?.secret || 'fallback_secret_key',
           signOptions: {
@@ -79,17 +97,24 @@ import AppConfig from './core/config/app.config';
     UsersModule,
     RolesModule,
     ProductsModule,
+    RecipesModule,
     StockSessionsModule,
     StockEntriesModule,
     SalesModule,
+    ProductionModule,
     UploadsModule,
     ReportsModule,
     SuppliersModule,
     CustomersModule,
     ActivityLogModule,
+    PartnersModule,
+    StockShareModule,
+    ExpensesModule,
+    OwnerModule,
+    SeedModule,
   ],
   controllers: [AppController],
-  providers: [AppService, SeedService],
+  providers: [AppService],
 })
 export class AppModule {
   constructor(private configService: ConfigService) {

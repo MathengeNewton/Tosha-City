@@ -12,6 +12,7 @@ import { Sale } from '../../sales/entities/sale.entity';
 export enum CustomerType {
   REGULAR = 'REGULAR',
   CREDIT = 'CREDIT',
+  WHOLESALE = 'WHOLESALE',
 }
 
 @Entity()
@@ -43,6 +44,14 @@ export class Customer {
     default: CustomerType.REGULAR,
   })
   type: CustomerType;
+
+  @ApiProperty({ description: 'Wholesale pricing tier', example: false })
+  @Column({ default: false })
+  isWholesale: boolean;
+
+  @ApiProperty({ description: 'Can purchase on credit', example: false })
+  @Column({ default: false })
+  creditEnabled: boolean;
 
   @ApiProperty({ description: 'Credit limit (for credit customers)', required: false })
   @Column('decimal', { precision: 10, scale: 2, nullable: true })

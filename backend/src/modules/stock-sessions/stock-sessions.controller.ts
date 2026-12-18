@@ -32,7 +32,7 @@ export class StockSessionsController {
   @Roles(UserRole.ADMIN, UserRole.CASHIER)
   @ApiOperation({ summary: 'Open a new stock session (Cashier/Admin)' })
   async openSession(@Body() openSessionDto: OpenSessionDto, @Request() req) {
-    return await this.stockSessionsService.openSession(openSessionDto, req.user.userId);
+    return await this.stockSessionsService.openSession(openSessionDto, req.user);
   }
 
   @Post(':id/close')
@@ -40,7 +40,7 @@ export class StockSessionsController {
   @Roles(UserRole.ADMIN, UserRole.CASHIER)
   @ApiOperation({ summary: 'Close a stock session (Admin/Cashier)' })
   async closeSession(@Param('id') id: string, @Request() req) {
-    return await this.stockSessionsService.closeSession(+id, req.user.userId);
+    return await this.stockSessionsService.closeSession(+id, req.user);
   }
 
   @Patch(':id')
@@ -61,15 +61,14 @@ export class StockSessionsController {
 
   @Get()
   @ApiOperation({ summary: 'Get all stock sessions with optional filters and statistics' })
-  @ApiQuery({ name: 'dateFrom', required: false, type: String, description: 'Start date in YYYY-MM-DD format' })
-  @ApiQuery({ name: 'dateTo', required: false, type: String, description: 'End date in YYYY-MM-DD format' })
-  @ApiQuery({ name: 'status', required: false, enum: SessionStatus, description: 'Filter by session status' })
+  @ApiQuery({ name: 'dateFrom', required: false, type: String })
+  @ApiQuery({ name: 'dateTo', required: false, type: String })
+  @ApiQuery({ name: 'status', required: false, enum: SessionStatus })
   findAll(
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
     @Query('status') status?: SessionStatus,
   ) {
-    // If any filter is provided, use findAllWithStats, otherwise use simple findAll
     if (dateFrom || dateTo || status) {
       return this.stockSessionsService.findAllWithStats(dateFrom, dateTo, status);
     }
@@ -88,4 +87,3 @@ export class StockSessionsController {
     return this.stockSessionsService.findOne(+id);
   }
 }
-

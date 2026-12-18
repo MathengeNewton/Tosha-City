@@ -17,4 +17,3 @@ import { ActivityLogModule } from '../activity-log/activity-log.module';
   exports: [StockSessionsService],
 })
 export class StockSessionsModule {}
-

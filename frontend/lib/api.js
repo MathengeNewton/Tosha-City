@@ -73,6 +73,7 @@ export const apiClient = {
   products: {
     getAll: () => api.get('/products'),
     getActive: () => api.get('/products/active'),
+    getProductionItems: () => api.get('/products/production-items'),
     getById: (id) => api.get(`/products/${id}`),
     create: (data) => api.post('/products', data),
     update: (id, data) => api.patch(`/products/${id}`, data),
@@ -102,6 +103,7 @@ export const apiClient = {
   // Sales
   sales: {
     getAll: (params) => api.get('/sales', { params }),
+    getProductAvailability: (params) => api.get('/sales/product-availability', { params }),
     getById: (id) => api.get(`/sales/${id}`),
     getPayment: (id) => api.get(`/sales/${id}/payment`),
     getReceipt: (id) => api.get(`/sales/${id}/receipt`, { responseType: 'text' }),
@@ -116,6 +118,7 @@ export const apiClient = {
     getById: (id) => api.get(`/payments/${id}`),
     getBySaleId: (saleId) => api.get(`/payments/sale/${saleId}`),
     create: (data) => api.post('/payments', data),
+    createSplit: (data) => api.post('/payments/split', data),
   },
 
   // Users
@@ -153,6 +156,9 @@ export const apiClient = {
     getSalesReport: (params) => api.get('/reports/sales', { params }),
     getStockReport: (params) => api.get('/reports/stock', { params }),
     getWastageReport: (params) => api.get('/reports/wastage', { params }),
+    getReconciliation: (sessionId) =>
+      api.get('/reports/reconciliation', { params: sessionId ? { sessionId } : {} }),
+    getStockShareReport: (params) => api.get('/reports/stock-share', { params }),
     getWeeklyComparison: () => api.get('/reports/weekly-comparison'),
     getDailySummary: (date) => api.get('/reports/daily-summary', { params: date ? { date } : {} }),
   },
@@ -175,6 +181,9 @@ export const apiClient = {
     create: (data) => api.post('/customers', data),
     update: (id, data) => api.patch(`/customers/${id}`, data),
     delete: (id) => api.delete(`/customers/${id}`),
+    getPrices: (id) => api.get(`/customers/${id}/prices`),
+    setPrice: (id, productId, price) => api.put(`/customers/${id}/prices/${productId}`, { price }),
+    removePrice: (id, productId) => api.delete(`/customers/${id}/prices/${productId}`),
   },
 
   // Settings / Profile
@@ -193,6 +202,46 @@ export const apiClient = {
   // Activity log (admin only)
   activityLog: {
     getAll: (params) => api.get('/activity-log', { params }),
+  },
+
+  partners: {
+    getAll: (params) => api.get('/partners', { params }),
+    getById: (id) => api.get(`/partners/${id}`),
+    create: (data) => api.post('/partners', data),
+    update: (id, data) => api.patch(`/partners/${id}`, data),
+    delete: (id) => api.delete(`/partners/${id}`),
+  },
+
+  stockShare: {
+    getAll: (params) => api.get('/stock-share', { params }), // params: partnerId, paid, sessionId, direction (OUTGOING|INCOMING)
+    getById: (id) => api.get(`/stock-share/${id}`),
+    create: (data) => api.post('/stock-share', data),
+    update: (id, data) => api.patch(`/stock-share/${id}`, data),
+    markPaid: (id) => api.post(`/stock-share/${id}/mark-paid`),
+  },
+
+  expenses: {
+    getAll: (params) => api.get('/expenses', { params }), // params: sessionId, startDate, endDate, category
+    getById: (id) => api.get(`/expenses/${id}`),
+    create: (data) => api.post('/expenses', data),
+    update: (id, data) => api.patch(`/expenses/${id}`, data),
+    delete: (id) => api.delete(`/expenses/${id}`),
+  },
+
+  recipes: {
+    getAll: (params) => api.get('/recipes', { params }),
+    getById: (id) => api.get(`/recipes/${id}`),
+    create: (data) => api.post('/recipes', data),
+    update: (id, data) => api.patch(`/recipes/${id}`, data),
+    delete: (id) => api.delete(`/recipes/${id}`),
+  },
+
+  production: {
+    create: (data) => api.post('/production', data),
+    getAll: (params) => api.get('/production', { params }),
+    getById: (id) => api.get(`/production/${id}`),
+    getAvailability: (params) => api.get('/production/availability', { params }),
+    getIngredientStock: (params) => api.get('/production/ingredient-stock', { params }),
   },
 };
 

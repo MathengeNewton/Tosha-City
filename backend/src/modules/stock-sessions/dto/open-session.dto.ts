@@ -7,4 +7,3 @@ export class OpenSessionDto {
   @IsDateString()
   date?: string;
 }
-

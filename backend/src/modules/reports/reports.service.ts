@@ -6,6 +6,7 @@ import { SaleItem } from '../sales/entities/sale-item.entity';
 import { StockEntry } from '../stock-entries/entities/stock-entry.entity';
 import { StockEntryType } from '../stock-entries/entities/stock-entry.entity';
 import { Product } from '../products/entities/product.entity';
+import { StockShare, ShareDirection } from '../stock-share/entities/stock-share.entity';
 import { ReportFiltersDto } from './dto/report-filters.dto';
 import { PaymentStatus } from '../sales/entities/payment.enums';
 
@@ -20,6 +21,8 @@ export class ReportsService {
     private stockEntryRepository: Repository<StockEntry>,
     @InjectRepository(Product)
     private productRepository: Repository<Product>,
+    @InjectRepository(StockShare)
+    private stockShareRepository: Repository<StockShare>,
   ) {}
 
   async getSalesReport(filters: ReportFiltersDto) {
@@ -27,7 +30,7 @@ export class ReportsService {
       .createQueryBuilder('sale')
       .leftJoinAndSelect('sale.items', 'items')
       .leftJoinAndSelect('items.product', 'product')
-      .leftJoinAndSelect('sale.payment', 'payment');
+      .leftJoinAndSelect('sale.payments', 'payments');
 
     if (filters.startDate && filters.endDate) {
       query.where('DATE(sale.soldAt) BETWEEN :startDate AND :endDate', {
@@ -140,7 +143,7 @@ export class ReportsService {
       .leftJoinAndSelect('entry.session', 'session');
 
     if (filters.startDate && filters.endDate) {
-      query.where('DATE(entry.recordedAt) BETWEEN :startDate AND :endDate', {
+      query.where('session.date BETWEEN :startDate AND :endDate', {
         startDate: filters.startDate,
         endDate: filters.endDate,
       });
@@ -186,6 +189,7 @@ export class ReportsService {
           incoming: 0,
           closing: 0,
           wastage: 0,
+          partnerShare: 0,
           salesByPrice: 0,
           salesByKgs: 0,
         };
@@ -204,6 +208,9 @@ export class ReportsService {
         case StockEntryType.WASTAGE:
           stockByProduct[productName].wastage += entry.quantity;
           break;
+        case StockEntryType.PARTNER_SHARE:
+          stockByProduct[productName].partnerShare += entry.quantity;
+          break;
       }
     });
 
@@ -219,6 +226,7 @@ export class ReportsService {
               incoming: 0,
               closing: 0,
               wastage: 0,
+              partnerShare: 0,
               salesByPrice: 0,
               salesByKgs: 0,
             };
@@ -265,7 +273,7 @@ export class ReportsService {
       .where('entry.type = :type', { type: StockEntryType.WASTAGE });
 
     if (filters.startDate && filters.endDate) {
-      query.andWhere('DATE(entry.recordedAt) BETWEEN :startDate AND :endDate', {
+      query.andWhere('session.date BETWEEN :startDate AND :endDate', {
         startDate: filters.startDate,
         endDate: filters.endDate,
       });
@@ -275,7 +283,10 @@ export class ReportsService {
       query.andWhere('entry.productId = :productId', { productId: filters.productId });
     }
 
-    const wastageEntries = await query.orderBy('entry.recordedAt', 'DESC').getMany();
+    const wastageEntries = await query
+      .orderBy('session.date', 'DESC')
+      .addOrderBy('entry.recordedAt', 'DESC')
+      .getMany();
 
     // Group by product
     const wastageByProduct = {};
@@ -296,7 +307,8 @@ export class ReportsService {
         id: entry.id,
         quantity: entry.quantity,
         unit: entry.unit,
-        date: entry.recordedAt,
+        date: entry.session?.date ?? entry.recordedAt,
+        recordedAt: entry.recordedAt,
         notes: entry.notes,
         photoUrl: entry.photoUrl,
       });
@@ -314,9 +326,125 @@ export class ReportsService {
         product: e.product?.name,
         quantity: e.quantity,
         unit: e.unit,
-        date: e.recordedAt,
+        date: e.session?.date ?? e.recordedAt,
+        recordedAt: e.recordedAt,
         notes: e.notes,
         photoUrl: e.photoUrl,
+      })),
+    };
+  }
+
+  async getStockShareReport(filters: ReportFiltersDto) {
+    const query = this.stockShareRepository
+      .createQueryBuilder('share')
+      .leftJoinAndSelect('share.partner', 'partner')
+      .leftJoinAndSelect('share.product', 'product')
+      .leftJoinAndSelect('share.session', 'session')
+      .leftJoinAndSelect('share.recordedBy', 'recordedBy')
+      .orderBy('share.recordedAt', 'DESC');
+
+    if (filters.startDate && filters.endDate) {
+      query.andWhere('DATE(share.recordedAt) BETWEEN :startDate AND :endDate', {
+        startDate: filters.startDate,
+        endDate: filters.endDate,
+      });
+    } else if (filters.startDate) {
+      query.andWhere('DATE(share.recordedAt) >= :startDate', { startDate: filters.startDate });
+    } else if (filters.endDate) {
+      query.andWhere('DATE(share.recordedAt) <= :endDate', { endDate: filters.endDate });
+    }
+
+    if (filters.partnerId) {
+      query.andWhere('share.partnerId = :partnerId', { partnerId: filters.partnerId });
+    }
+
+    if (filters.sessionId) {
+      query.andWhere('share.sessionId = :sessionId', { sessionId: filters.sessionId });
+    }
+
+    const shares = await query.getMany();
+
+    const isIncoming = (s: StockShare) => s.direction === ShareDirection.INCOMING;
+    const totalQuantity = shares.reduce((sum, s) => sum + Number(s.quantity), 0);
+    const totalOutgoing = shares.filter((s) => !isIncoming(s)).reduce((sum, s) => sum + Number(s.quantity), 0);
+    const totalIncoming = shares.filter(isIncoming).reduce((sum, s) => sum + Number(s.quantity), 0);
+    const byPartner: Record<
+      string,
+      {
+        partnerId: number;
+        quantity: number;
+        outgoingQuantity: number;
+        incomingQuantity: number;
+        entries: number;
+        paid: number;
+        unpaid: number;
+      }
+    > = {};
+    const byProduct: Record<
+      string,
+      { productId: number; quantity: number; outgoingQuantity: number; incomingQuantity: number; entries: number }
+    > = {};
+
+    shares.forEach((s) => {
+      const qty = Number(s.quantity);
+      const partnerName = s.partner?.name || 'Unknown';
+      if (!byPartner[partnerName]) {
+        byPartner[partnerName] = {
+          partnerId: s.partnerId,
+          quantity: 0,
+          outgoingQuantity: 0,
+          incomingQuantity: 0,
+          entries: 0,
+          paid: 0,
+          unpaid: 0,
+        };
+      }
+      byPartner[partnerName].quantity += qty;
+      if (isIncoming(s)) byPartner[partnerName].incomingQuantity += qty;
+      else byPartner[partnerName].outgoingQuantity += qty;
+      byPartner[partnerName].entries += 1;
+      if (s.paid) byPartner[partnerName].paid += 1;
+      else byPartner[partnerName].unpaid += 1;
+
+      const productName = s.product?.name || 'Unknown';
+      if (!byProduct[productName]) {
+        byProduct[productName] = {
+          productId: s.productId,
+          quantity: 0,
+          outgoingQuantity: 0,
+          incomingQuantity: 0,
+          entries: 0,
+        };
+      }
+      byProduct[productName].quantity += qty;
+      if (isIncoming(s)) byProduct[productName].incomingQuantity += qty;
+      else byProduct[productName].outgoingQuantity += qty;
+      byProduct[productName].entries += 1;
+    });
+
+    return {
+      summary: {
+        totalQuantity,
+        totalOutgoing,
+        totalIncoming,
+        totalEntries: shares.length,
+        partnersCount: Object.keys(byPartner).length,
+        productsCount: Object.keys(byProduct).length,
+      },
+      byPartner: Object.entries(byPartner).map(([name, data]) => ({ partner: name, ...data })),
+      byProduct: Object.entries(byProduct).map(([name, data]) => ({ product: name, ...data })),
+      entries: shares.map((s) => ({
+        id: s.id,
+        direction: s.direction,
+        partner: s.partner?.name,
+        product: s.product?.name,
+        quantity: s.quantity,
+        unit: s.unit,
+        recordedAt: s.recordedAt,
+        paid: s.paid,
+        paidAt: s.paidAt,
+        notes: s.notes,
+        sessionDate: s.session?.date,
       })),
     };
   }
@@ -473,6 +601,7 @@ export class ReportsService {
         incoming: stockEntries.filter((e) => e.type === StockEntryType.INCOMING).length,
         closing: stockEntries.filter((e) => e.type === StockEntryType.CLOSING).length,
         wastage: stockEntries.filter((e) => e.type === StockEntryType.WASTAGE).length,
+        partnerShare: stockEntries.filter((e) => e.type === StockEntryType.PARTNER_SHARE).length,
       },
     };
   }

@@ -7,6 +7,12 @@ import { Sale, PaymentStatus } from '../sales/entities/sale.entity';
 import { PaymentMethod } from '../sales/entities/payment.enums';
 import { StockEntry, StockEntryType } from '../stock-entries/entities/stock-entry.entity';
 import { ActivityLogService } from '../activity-log/activity-log.service';
+import { normalizeToSessionDate, ymdInTimeZone } from '../../common/time/app-time';
+
+type RequestUser = {
+  userId: number;
+  roles?: Array<{ name?: string } | string>;
+};
 
 @Injectable()
 export class StockSessionsService {
@@ -20,38 +26,39 @@ export class StockSessionsService {
     private activityLog: ActivityLogService,
   ) {}
 
-  async openSession(openSessionDto: OpenSessionDto, userId: number): Promise<StockSession> {
+  async openSession(openSessionDto: OpenSessionDto, user: RequestUser): Promise<StockSession> {
     try {
-      const date = openSessionDto.date ? new Date(openSessionDto.date) : new Date();
-      date.setHours(0, 0, 0, 0);
+      const date = normalizeToSessionDate(openSessionDto.date);
 
       const existingOpenSession = await this.sessionRepository.findOne({
         where: { date, status: SessionStatus.OPEN },
       });
 
       if (existingOpenSession) {
-        throw new BadRequestException('An open session already exists for this date. Please close it first or use a different date.');
+        throw new BadRequestException(
+          'An open session already exists for this date. Please close it first or use a different date.',
+        );
       }
 
       const session = this.sessionRepository.create({
         date,
-        openedById: userId,
+        openedById: user.userId,
         status: SessionStatus.OPEN,
       });
 
       const saved = await this.sessionRepository.save(session);
       await this.activityLog.log({
-        userId,
+        userId: user.userId,
         action: 'SESSION_OPENED',
         entityType: 'stock_session',
         entityId: saved.id,
-        details: { date: date.toISOString().slice(0, 10) },
+        details: { date: ymdInTimeZone(date) },
         success: true,
       });
       return saved;
     } catch (e: any) {
       await this.activityLog.log({
-        userId,
+        userId: user.userId,
         action: 'SESSION_OPENED',
         entityType: 'stock_session',
         entityId: null,
@@ -70,8 +77,7 @@ export class StockSessionsService {
         throw new BadRequestException('Only open sessions can be updated');
       }
       if (updateDto.date) {
-        const newDate = new Date(updateDto.date);
-        newDate.setHours(0, 0, 0, 0);
+        const newDate = normalizeToSessionDate(updateDto.date);
         const existingSameDate = await this.sessionRepository.findOne({
           where: { date: newDate, status: SessionStatus.OPEN },
         });
@@ -136,7 +142,7 @@ export class StockSessionsService {
     }
   }
 
-  async closeSession(id: number, userId: number): Promise<StockSession> {
+  async closeSession(id: number, user: RequestUser): Promise<StockSession> {
     try {
       const session = await this.findOne(id);
 
@@ -152,7 +158,7 @@ export class StockSessionsService {
       });
 
       const unpaidCashMpesaSales = unpaidNonCreditSales.filter(
-        sale => sale.paymentMethod !== PaymentMethod.CREDIT,
+        (sale) => sale.paymentMethod !== PaymentMethod.CREDIT,
       );
 
       if (unpaidCashMpesaSales.length > 0) {
@@ -166,7 +172,7 @@ export class StockSessionsService {
 
       const saved = await this.sessionRepository.save(session);
       await this.activityLog.log({
-        userId,
+        userId: user.userId,
         action: 'SESSION_CLOSED',
         entityType: 'stock_session',
         entityId: id,
@@ -176,7 +182,7 @@ export class StockSessionsService {
       return saved;
     } catch (e: any) {
       await this.activityLog.log({
-        userId,
+        userId: user.userId,
         action: 'SESSION_CLOSED',
         entityType: 'stock_session',
         entityId: id,
@@ -195,7 +201,6 @@ export class StockSessionsService {
   }
 
   async findCurrent(): Promise<StockSession | null> {
-    // Find the most recent open session (regardless of date)
     return await this.sessionRepository.findOne({
       where: { status: SessionStatus.OPEN },
       relations: ['openedBy'],
@@ -217,8 +222,7 @@ export class StockSessionsService {
   }
 
   async findByDate(date: Date): Promise<StockSession | null> {
-    const sessionDate = new Date(date);
-    sessionDate.setHours(0, 0, 0, 0);
+    const sessionDate = normalizeToSessionDate(date);
 
     return await this.sessionRepository.findOne({
       where: { date: sessionDate },
@@ -236,16 +240,13 @@ export class StockSessionsService {
       .leftJoinAndSelect('session.openedBy', 'openedBy')
       .orderBy('session.date', 'DESC');
 
-    // Apply filters
     if (dateFrom) {
-      const fromDate = new Date(dateFrom);
-      fromDate.setHours(0, 0, 0, 0);
+      const fromDate = normalizeToSessionDate(dateFrom);
       queryBuilder.andWhere('session.date >= :dateFrom', { dateFrom: fromDate });
     }
 
     if (dateTo) {
-      const toDate = new Date(dateTo);
-      toDate.setHours(23, 59, 59, 999);
+      const toDate = normalizeToSessionDate(dateTo);
       queryBuilder.andWhere('session.date <= :dateTo', { dateTo: toDate });
     }
 
@@ -255,38 +256,22 @@ export class StockSessionsService {
 
     const sessions = await queryBuilder.getMany();
 
-    // Get statistics for each session
     const sessionsWithStats = await Promise.all(
       sessions.map(async (session) => {
-        // Count opening stock entries
         const openingCount = await this.stockEntryRepository.count({
-          where: {
-            sessionId: session.id,
-            type: StockEntryType.OPENING,
-          },
+          where: { sessionId: session.id, type: StockEntryType.OPENING },
         });
 
-        // Count incoming stock entries
         const incomingCount = await this.stockEntryRepository.count({
-          where: {
-            sessionId: session.id,
-            type: StockEntryType.INCOMING,
-          },
+          where: { sessionId: session.id, type: StockEntryType.INCOMING },
         });
 
-        // Count sales
         const salesCount = await this.saleRepository.count({
-          where: {
-            sessionId: session.id,
-          },
+          where: { sessionId: session.id },
         });
 
-        // Calculate total revenue (sum of paid sales)
         const paidSales = await this.saleRepository.find({
-          where: {
-            sessionId: session.id,
-            paymentStatus: PaymentStatus.PAID,
-          },
+          where: { sessionId: session.id, paymentStatus: PaymentStatus.PAID },
         });
 
         const totalRevenue = paidSales.reduce(
@@ -309,4 +294,3 @@ export class StockSessionsService {
     return sessionsWithStats;
   }
 }
-

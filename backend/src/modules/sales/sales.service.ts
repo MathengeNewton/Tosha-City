@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Sale } from './entities/sale.entity';
@@ -14,6 +14,8 @@ import { SessionStatus } from '../stock-sessions/entities/stock-session.entity';
 import { StockEntry, StockEntryType } from '../stock-entries/entities/stock-entry.entity';
 import { CustomersService } from '../customers/customers.service';
 import { ActivityLogService } from '../activity-log/activity-log.service';
+import { ProductionService } from '../production/production.service';
+import { ProductCategory } from '../products/entities/product.entity';
 
 @Injectable()
 export class SalesService {
@@ -32,6 +34,8 @@ export class SalesService {
     private stockEntriesService: StockEntriesService,
     private customersService: CustomersService,
     private activityLog: ActivityLogService,
+    @Inject(forwardRef(() => ProductionService))
+    private productionService: ProductionService,
   ) {}
 
   async create(createSaleDto: CreateSaleDto, userId: number): Promise<Sale> {
@@ -45,19 +49,19 @@ export class SalesService {
       throw new BadRequestException('Sale must have at least one item');
     }
 
+    // Resolve customer if provided (for credit or wholesale)
+    let customer: Awaited<ReturnType<CustomersService['findOne']>> | null = null;
+    if (createSaleDto.customerId) {
+      customer = await this.customersService.findOne(createSaleDto.customerId);
+    }
+
     // Validate credit sales require customer
     if (createSaleDto.paymentMethod === PaymentMethod.CREDIT) {
-      if (!createSaleDto.customerId) {
+      if (!createSaleDto.customerId || !customer) {
         throw new BadRequestException('Customer is required for credit sales');
       }
-      const customer = await this.customersService.findOne(createSaleDto.customerId);
-      if (customer.type !== 'CREDIT') {
-        throw new BadRequestException('Customer must be a credit customer for credit sales');
-      }
-      // Check credit limit
-      const outstandingBalance = await this.customersService.getOutstandingBalance(customer.id);
-      if (customer.creditLimit && outstandingBalance >= customer.creditLimit) {
-        throw new BadRequestException(`Customer has reached credit limit of ${customer.creditLimit}`);
+      if (!this.customersService.customerHasCredit(customer)) {
+        throw new BadRequestException('Customer must have credit enabled for credit sales');
       }
     }
 
@@ -68,7 +72,7 @@ export class SalesService {
 
     for (const itemDto of createSaleDto.items) {
       const product = await this.productsService.findOne(itemDto.productId);
-      const unitPrice = itemDto.unitPrice || product.defaultPrice;
+      const unitPrice = itemDto.unitPrice ?? (await this.customersService.resolveUnitPrice(customer, product));
       const itemTotal = itemDto.quantity * unitPrice;
       totalAmount += itemTotal;
 
@@ -78,11 +82,16 @@ export class SalesService {
         ? await this.productsService.findOne(product.parentProductId)
         : product;
 
-      // Check available stock (from parent if byproduct)
-      const availableStock = await this.getAvailableStock(createSaleDto.sessionId, stockProductId);
+      const availableStock = await this.resolveAvailableQuantity(
+        createSaleDto.sessionId,
+        stockProductId,
+        stockProduct.category,
+      );
       if (availableStock < itemDto.quantity) {
+        const stockLabel =
+          stockProduct.category === ProductCategory.PRODUCTION_ITEM ? 'produced' : 'available';
         throw new BadRequestException(
-          `Insufficient stock for ${product.name}. Available: ${availableStock} ${stockProduct.unit}, Requested: ${itemDto.quantity} ${stockProduct.unit}`,
+          `Insufficient ${stockLabel} stock for ${product.name}. Available: ${availableStock} ${stockProduct.unit}, Requested: ${itemDto.quantity} ${stockProduct.unit}`,
         );
       }
 
@@ -210,7 +219,8 @@ export class SalesService {
       .leftJoinAndSelect('sale.items', 'items')
       .leftJoinAndSelect('items.product', 'product')
       .leftJoinAndSelect('sale.soldBy', 'soldBy')
-      .leftJoinAndSelect('sale.session', 'session');
+      .leftJoinAndSelect('sale.session', 'session')
+      .leftJoinAndSelect('sale.customer', 'customer');
 
     if (sessionId) {
       query.where('sale.sessionId = :sessionId', { sessionId });
@@ -236,7 +246,7 @@ export class SalesService {
   async findOne(id: number): Promise<Sale> {
     const sale = await this.saleRepository.findOne({
       where: { id },
-      relations: ['items', 'items.product', 'soldBy', 'session', 'payment', 'payment.receivedBy'],
+      relations: ['items', 'items.product', 'soldBy', 'session', 'customer', 'payments', 'payments.receivedBy'],
     });
 
     if (!sale) {
@@ -246,9 +256,14 @@ export class SalesService {
     return sale;
   }
 
-  async getPaymentForSale(saleId: number): Promise<SalePayment | null> {
+  async getPaymentsForSale(saleId: number): Promise<SalePayment[]> {
     const sale = await this.findOne(saleId);
-    return sale.payment || null;
+    return sale.payments || [];
+  }
+
+  async getPaymentForSale(saleId: number): Promise<SalePayment | null> {
+    const payments = await this.getPaymentsForSale(saleId);
+    return payments[0] ?? null;
   }
 
   async generatePlainTextReceipt(saleId: number): Promise<string> {
@@ -311,13 +326,23 @@ export class SalesService {
     const totalPadding = ' '.repeat(28 - totalLabel.length - totalPriceStr.length);
     lines.push(`${totalLabel}${totalPadding}${totalPriceStr}`);
 
-    // Payment method
-    const paymentMethod = sale.paymentMethod || 'CASH';
-    lines.push(`PAYMENT: ${paymentMethod}`);
-
-    // MPESA reference if applicable
-    if (sale.payment && sale.payment.method === 'MPESA' && sale.payment.mpesaReference) {
-      lines.push(`MPESA REF: ${sale.payment.mpesaReference}`);
+    const payments = sale.payments || [];
+    if (payments.length === 0) {
+      lines.push(`PAYMENT: ${sale.paymentMethod || 'CASH'}`);
+    } else if (payments.length === 1) {
+      lines.push(`PAYMENT: ${payments[0].method}`);
+      if (payments[0].method === 'MPESA' && payments[0].mpesaReference) {
+        lines.push(`MPESA REF: ${payments[0].mpesaReference}`);
+      }
+    } else {
+      lines.push('PAYMENT:');
+      for (const p of payments) {
+        const amt = Number(p.amount).toFixed(2);
+        lines.push(`  ${p.method} ${amt}`);
+        if (p.method === 'MPESA' && p.mpesaReference) {
+          lines.push(`    REF: ${p.mpesaReference}`);
+        }
+      }
     }
 
     // Footer
@@ -335,6 +360,7 @@ export class SalesService {
         throw new BadRequestException('Cannot update a paid sale');
       }
 
+      const previousPaymentMethod = sale.paymentMethod;
       if (updateSaleDto.paymentMethod) {
         sale.paymentMethod = updateSaleDto.paymentMethod;
       }
@@ -345,7 +371,12 @@ export class SalesService {
         action: 'SALE_UPDATED',
         entityType: 'sale',
         entityId: id,
-        details: { ...updateSaleDto } as Record<string, unknown>,
+        details: {
+          ...updateSaleDto,
+          saleNumber: sale.saleNumber,
+          totalAmount: Number(sale.totalAmount),
+          previousPaymentMethod,
+        } as Record<string, unknown>,
         success: true,
       });
       return saved;
@@ -377,7 +408,21 @@ export class SalesService {
         action: 'SALE_DELETED',
         entityType: 'sale',
         entityId: id,
-        details: { saleNumber: sale.saleNumber },
+        details: {
+          saleNumber: sale.saleNumber,
+          sessionId: sale.sessionId,
+          totalAmount: Number(sale.totalAmount),
+          paymentMethod: sale.paymentMethod,
+          paymentStatus: sale.paymentStatus,
+          customer: sale.customer?.name ?? null,
+          soldAt: sale.soldAt,
+          items: (sale.items ?? []).map((i) => ({
+            product: i.product?.name,
+            quantity: Number(i.quantity),
+            unitPrice: Number(i.unitPrice),
+            totalPrice: Number(i.totalPrice),
+          })),
+        },
         success: true,
       });
     } catch (e: any) {
@@ -445,7 +490,40 @@ export class SalesService {
     return `${yearPrefix}${sequence}`;
   }
 
-  private async getAvailableStock(sessionId: number, productId: number): Promise<number> {
+  async resolveAvailableQuantity(
+    sessionId: number,
+    productId: number,
+    category?: ProductCategory,
+  ): Promise<number> {
+    if (category === ProductCategory.PRODUCTION_ITEM) {
+      return this.productionService.getProducedAvailability(sessionId, productId);
+    }
+    return this.getAvailableStock(sessionId, productId);
+  }
+
+  async getProductAvailability(
+    sessionId: number,
+    productId: number,
+  ): Promise<{ available: number; unit: string; source: 'produced' | 'stock' }> {
+    const product = await this.productsService.findOne(productId);
+    const stockProductId = product.parentProductId || productId;
+    const stockProduct = product.parentProductId
+      ? await this.productsService.findOne(product.parentProductId)
+      : product;
+    const available = await this.resolveAvailableQuantity(
+      sessionId,
+      stockProductId,
+      stockProduct.category,
+    );
+    return {
+      available,
+      unit: stockProduct.unit,
+      source:
+        stockProduct.category === ProductCategory.PRODUCTION_ITEM ? 'produced' : 'stock',
+    };
+  }
+
+  async getAvailableStock(sessionId: number, productId: number): Promise<number> {
     // Get opening stock
     const openingEntries = await this.stockEntriesService.findAll(sessionId, productId, StockEntryType.OPENING);
     const openingStock = openingEntries.reduce((sum, entry) => sum + Number(entry.quantity), 0);
@@ -472,7 +550,11 @@ export class SalesService {
     const byproductSaleEntries = await this.stockEntriesService.findAll(sessionId, productId, StockEntryType.BYPRODUCT_SALE);
     const byproductSaleQty = byproductSaleEntries.reduce((sum, entry) => sum + Number(entry.quantity), 0);
 
-    return openingStock + incomingStock - soldStock - wastage - byproductSaleQty;
+    // Get partner shares (deducted from available stock)
+    const partnerShareEntries = await this.stockEntriesService.findAll(sessionId, productId, StockEntryType.PARTNER_SHARE);
+    const partnerShareQty = partnerShareEntries.reduce((sum, entry) => sum + Number(entry.quantity), 0);
+
+    return openingStock + incomingStock - soldStock - wastage - byproductSaleQty - partnerShareQty;
   }
 }
 

@@ -1,6 +1,6 @@
 import { ApiProperty, PartialType } from '@nestjs/swagger';
 import { CreateUserDto } from './create-user.dto';
-import { IsOptional, IsString, IsEmail, MinLength, IsArray } from 'class-validator';
+import { IsOptional, IsString, IsEmail, MinLength, IsArray, IsNumber } from 'class-validator';
 
 export class UpdateUserDto extends PartialType(CreateUserDto) {
   @ApiProperty({ example: 'johndoe', description: 'Unique username', required: false })
