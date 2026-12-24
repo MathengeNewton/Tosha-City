@@ -3,7 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/useApi';
 import { addDaysYmd, kes, prettyDateTime, todayYmd } from '../../lib/format';
-import { Badge, Card, colors, Empty, ErrorBox, Loading, Screen, Segmented } from '../../components/ui';
+import { Badge, Card, Empty, ErrorBox, Loading, Screen, Segmented } from '../../components/ui';
+import { useTheme } from '../../theme/ThemeProvider';
 
 const RANGES = [
   { label: '7 days', value: 7 },
@@ -11,7 +12,6 @@ const RANGES = [
   { label: '30 days', value: 30 },
 ];
 
-const SEVERITY_COLOR = { HIGH: colors.high, MEDIUM: colors.medium, LOW: colors.low };
 
 const TYPE_LABEL = {
   SALE_DELETED: 'Sale deleted',
@@ -26,6 +26,8 @@ const TYPE_LABEL = {
 };
 
 export default function AlertsScreen() {
+  const { colors } = useTheme();
+  const severityColor = { HIGH: colors.high, MEDIUM: colors.medium, LOW: colors.low };
   const [days, setDays] = useState(7);
   const [open, setOpen] = useState(null);
   const to = todayYmd();
@@ -44,8 +46,8 @@ export default function AlertsScreen() {
           <View style={styles.counts}>
             {['HIGH', 'MEDIUM', 'LOW'].map((s) => (
               <Card key={s} style={styles.countCard}>
-                <Text style={[styles.countValue, { color: SEVERITY_COLOR[s] }]}>{data.counts[s]}</Text>
-                <Text style={styles.countLabel}>{s.toLowerCase()}</Text>
+                <Text style={[styles.countValue, { color: severityColor[s] }]}>{data.counts[s]}</Text>
+                <Text style={[styles.countLabel, { color: colors.muted }]}>{s.toLowerCase()}</Text>
               </Card>
             ))}
           </View>
@@ -56,16 +58,16 @@ export default function AlertsScreen() {
             const expanded = open === a.id;
             return (
               <Pressable key={a.id} onPress={() => setOpen(expanded ? null : a.id)}>
-                <Card style={[styles.alert, { borderLeftColor: SEVERITY_COLOR[a.severity] }]}>
+                <Card style={[styles.alert, { borderLeftColor: severityColor[a.severity] }]}>
                   <View style={styles.alertHead}>
-                    <Badge label={TYPE_LABEL[a.type] ?? a.type} color={SEVERITY_COLOR[a.severity]} />
-                    <Text style={styles.when}>{prettyDateTime(a.date)}</Text>
+                    <Badge label={TYPE_LABEL[a.type] ?? a.type} color={severityColor[a.severity]} />
+                    <Text style={[styles.when, { color: colors.muted }]}>{prettyDateTime(a.date)}</Text>
                   </View>
-                  <Text style={styles.title}>{a.title}</Text>
-                  {a.user ? <Text style={styles.meta}>By {a.user}</Text> : null}
-                  {expanded && a.detail ? <Text style={styles.detail}>{a.detail}</Text> : null}
-                  {!expanded && a.detail ? <Text style={styles.more}>Tap for details</Text> : null}
-                  {expanded && a.amount != null ? <Text style={styles.meta}>Amount: {kes(a.amount)}</Text> : null}
+                  <Text style={[styles.title, { color: colors.text }]}>{a.title}</Text>
+                  {a.user ? <Text style={[styles.meta, { color: colors.muted }]}>By {a.user}</Text> : null}
+                  {expanded && a.detail ? <Text style={[styles.detail, { color: colors.text }]}>{a.detail}</Text> : null}
+                  {!expanded && a.detail ? <Text style={[styles.more, { color: colors.primary }]}>Tap for details</Text> : null}
+                  {expanded && a.amount != null ? <Text style={[styles.meta, { color: colors.muted }]}>Amount: {kes(a.amount)}</Text> : null}
                 </Card>
               </Pressable>
             );
@@ -80,12 +82,12 @@ const styles = StyleSheet.create({
   counts: { flexDirection: 'row', gap: 8 },
   countCard: { flex: 1, alignItems: 'center', paddingVertical: 12 },
   countValue: { fontSize: 24, fontWeight: '800' },
-  countLabel: { fontSize: 12, color: colors.muted, textTransform: 'capitalize' },
+  countLabel: { fontSize: 12, textTransform: 'capitalize' },
   alert: { borderLeftWidth: 4 },
   alertHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  when: { fontSize: 12, color: colors.muted },
-  title: { fontSize: 15, fontWeight: '600', color: colors.text },
-  meta: { fontSize: 13, color: colors.muted, marginTop: 4 },
-  detail: { fontSize: 14, color: colors.text, marginTop: 8, lineHeight: 20 },
-  more: { fontSize: 12, color: colors.primary, marginTop: 6 },
+  when: { fontSize: 12 },
+  title: { fontSize: 15, fontWeight: '600' },
+  meta: { fontSize: 13, marginTop: 4 },
+  detail: { fontSize: 14, marginTop: 8, lineHeight: 20 },
+  more: { fontSize: 12, marginTop: 6 },
 });

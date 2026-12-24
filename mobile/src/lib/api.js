@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import * as SecureStore from 'expo-secure-store';
+import { deleteItem, getItem, setItem } from './storage';
 
 export const API_URL = (
   process.env.EXPO_PUBLIC_API_URL ||
@@ -28,9 +28,9 @@ function emit() {
 
 export async function loadSession() {
   const [accessToken, refreshToken, user] = await Promise.all([
-    SecureStore.getItemAsync(KEYS.access),
-    SecureStore.getItemAsync(KEYS.refresh),
-    SecureStore.getItemAsync(KEYS.user),
+    getItem(KEYS.access),
+    getItem(KEYS.refresh),
+    getItem(KEYS.user),
   ]);
   session = { accessToken, refreshToken, user: user ? JSON.parse(user) : null };
   return session;
@@ -39,16 +39,16 @@ export async function loadSession() {
 export async function saveSession({ access_token, refresh_token, user }) {
   session = { accessToken: access_token, refreshToken: refresh_token, user };
   await Promise.all([
-    SecureStore.setItemAsync(KEYS.access, access_token),
-    SecureStore.setItemAsync(KEYS.refresh, refresh_token),
-    SecureStore.setItemAsync(KEYS.user, JSON.stringify(user)),
+    setItem(KEYS.access, access_token),
+    setItem(KEYS.refresh, refresh_token),
+    setItem(KEYS.user, JSON.stringify(user)),
   ]);
   emit();
 }
 
 export async function clearSession() {
   session = { accessToken: null, refreshToken: null, user: null };
-  await Promise.all(Object.values(KEYS).map((k) => SecureStore.deleteItemAsync(k)));
+  await Promise.all(Object.values(KEYS).map((k) => deleteItem(k)));
   emit();
 }
 
@@ -126,6 +126,9 @@ export const api = {
   login: (username, password) =>
     request('/auth/login', { method: 'POST', body: { username, password }, auth: false }),
   dailySummary: (date) => request(`/owner/daily-summary${date ? `?date=${date}` : ''}`),
+  sales: (date) => request(`/sales${date ? `?date=${date}` : ''}`),
+  expenses: (date) =>
+    request(`/expenses${date ? `?startDate=${date}&endDate=${date}` : ''}`),
   reconciliation: (date) =>
     request(`/owner/reconciliation${date ? `?date=${date}` : ''}`),
   alerts: (from, to) => request(`/owner/alerts?from=${from}&to=${to}`),

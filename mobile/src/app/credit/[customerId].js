@@ -17,15 +17,16 @@ import {
   Badge,
   Button,
   Card,
-  colors,
   Empty,
   ErrorBox,
   Loading,
   Screen,
   Segmented,
 } from '../../components/ui';
+import { useTheme } from '../../theme/ThemeProvider';
 
 export default function CreditCustomerScreen() {
+  const { colors, radius } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams();
   const customerId =
@@ -188,7 +189,7 @@ export default function CreditCustomerScreen() {
           title: data?.customer || 'Clear debt',
           headerShown: true,
           headerStyle: { backgroundColor: colors.primary },
-          headerTintColor: '#fff',
+          headerTintColor: colors.onPrimary,
           headerTitleStyle: { fontWeight: '700' },
         }}
       />
@@ -198,10 +199,10 @@ export default function CreditCustomerScreen() {
 
         {data && !error ? (
           <>
-            <Card style={styles.total}>
-              <Text style={styles.totalLabel}>Still owed</Text>
-              <Text style={styles.totalValue}>{kes(data.totalOwed)}</Text>
-              <Text style={styles.totalSub}>
+            <Card style={{ backgroundColor: colors.primary, borderColor: colors.primary }}>
+              <Text style={{ color: colors.heroMuted, fontSize: 14 }}>Still owed</Text>
+              <Text style={[styles.totalValue, { color: colors.onPrimary }]}>{kes(data.totalOwed)}</Text>
+              <Text style={{ color: colors.heroSoft, fontSize: 13 }}>
                 {sales.length} unpaid {sales.length === 1 ? 'sale' : 'sales'}
               </Text>
             </Card>
@@ -219,38 +220,38 @@ export default function CreditCustomerScreen() {
             {sales.map((sale) => (
               <Card key={sale.id}>
                 <View style={styles.head}>
-                  <Text style={styles.saleNo}>{sale.saleNumber}</Text>
+                  <Text style={[styles.saleNo, { color: colors.text }]}>{sale.saleNumber}</Text>
                   <Badge
                     label={sale.paymentStatus}
-                    color={sale.paymentStatus === 'PARTIAL' ? colors.amber : colors.red}
+                    color={sale.paymentStatus === 'PARTIAL' ? colors.warning : colors.danger}
                   />
                 </View>
-                <Text style={styles.meta}>{prettyDateTime(sale.soldAt)}</Text>
+                <Text style={[styles.meta, { color: colors.muted }]}>{prettyDateTime(sale.soldAt)}</Text>
                 {sale.products?.length ? (
-                  <Text style={styles.products} numberOfLines={2}>
+                  <Text style={[styles.products, { color: colors.text }]} numberOfLines={2}>
                     {sale.products.join(', ')}
                   </Text>
                 ) : null}
                 <View style={styles.amounts}>
-                  <Text style={styles.meta}>Total {kes(sale.totalAmount)}</Text>
-                  {sale.paid > 0 ? <Text style={styles.meta}>Paid {kes(sale.paid)}</Text> : null}
-                  <Text style={styles.owed}>Owes {kes(sale.owed)}</Text>
+                  <Text style={[styles.meta, { color: colors.muted }]}>Total {kes(sale.totalAmount)}</Text>
+                  {sale.paid > 0 ? <Text style={[styles.meta, { color: colors.muted }]}>Paid {kes(sale.paid)}</Text> : null}
+                  <Text style={[styles.owed, { color: colors.warning }]}>Owes {kes(sale.owed)}</Text>
                 </View>
                 <View style={styles.actions}>
                   <Pressable
-                    style={styles.clearBtn}
+                    style={[styles.clearBtn, { backgroundColor: colors.success, borderRadius: radius.sm }]}
                     onPress={() => confirmClearSale(sale)}
                     disabled={submitting}
                   >
-                    <Ionicons name="checkmark-circle-outline" size={18} color="#fff" />
-                    <Text style={styles.clearBtnText}>Mark cleared</Text>
+                    <Ionicons name="checkmark-circle-outline" size={18} color={colors.onPrimary} />
+                    <Text style={[styles.clearBtnText, { color: colors.onPrimary }]}>Mark cleared</Text>
                   </Pressable>
                   <Pressable
-                    style={styles.partialBtn}
+                    style={[styles.partialBtn, { borderColor: colors.border, backgroundColor: colors.card, borderRadius: radius.sm }]}
                     onPress={() => openPay(sale)}
                     disabled={submitting}
                   >
-                    <Text style={styles.partialBtnText}>Partial pay</Text>
+                    <Text style={[styles.partialBtnText, { color: colors.primary }]}>Partial pay</Text>
                   </Pressable>
                 </View>
               </Card>
@@ -260,16 +261,16 @@ export default function CreditCustomerScreen() {
       </Screen>
 
       <Modal visible={!!paySale} animationType="slide" transparent onRequestClose={closePay}>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Record payment</Text>
+        <View style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}>
+          <View style={[styles.modalCard, { backgroundColor: colors.elevated }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Record payment</Text>
             {paySale ? (
-              <Text style={styles.modalSub}>
+              <Text style={[styles.modalSub, { color: colors.muted }]}>
                 {paySale.saleNumber} · owing {kes(paySale.owed)}
               </Text>
             ) : null}
 
-            <Text style={styles.fieldLabel}>How did they pay?</Text>
+            <Text style={[styles.fieldLabel, { color: colors.muted }]}>How did they pay?</Text>
             <Segmented
               options={[
                 { value: 'CASH', label: 'Cash' },
@@ -279,9 +280,9 @@ export default function CreditCustomerScreen() {
               onChange={setMethod}
             />
 
-            <Text style={styles.fieldLabel}>Amount</Text>
+            <Text style={[styles.fieldLabel, { color: colors.muted }]}>Amount</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.card }]}
               keyboardType="decimal-pad"
               value={amount}
               onChangeText={setAmount}
@@ -291,9 +292,9 @@ export default function CreditCustomerScreen() {
 
             {method === 'MPESA' ? (
               <>
-                <Text style={styles.fieldLabel}>M-Pesa reference</Text>
+                <Text style={[styles.fieldLabel, { color: colors.muted }]}>M-Pesa reference</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { borderColor: colors.border, color: colors.text, backgroundColor: colors.card }]}
                   autoCapitalize="characters"
                   value={mpesaReference}
                   onChangeText={setMpesaReference}
@@ -324,7 +325,7 @@ export default function CreditCustomerScreen() {
                   submitPay({ markCleared: true });
                 }}
               >
-                <Text style={styles.fullClearText}>Pay full {kes(paySale.owed)} and clear</Text>
+                <Text style={[styles.fullClearText, { color: colors.success }]}>Pay full {kes(paySale.owed)} and clear</Text>
               </Pressable>
             ) : null}
           </View>
@@ -335,16 +336,13 @@ export default function CreditCustomerScreen() {
 }
 
 const styles = StyleSheet.create({
-  total: { backgroundColor: colors.primary, borderColor: colors.primary },
-  totalLabel: { color: '#BFDBFE', fontSize: 14 },
-  totalValue: { color: '#fff', fontSize: 30, fontWeight: '800', marginVertical: 4 },
-  totalSub: { color: '#DBEAFE', fontSize: 13 },
+  totalValue: { fontSize: 30, fontWeight: '800', marginVertical: 4 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  saleNo: { fontSize: 16, fontWeight: '700', color: colors.text, flex: 1 },
-  meta: { fontSize: 13, color: colors.muted, marginTop: 4 },
-  products: { fontSize: 13, color: colors.text, marginTop: 6 },
+  saleNo: { fontSize: 16, fontWeight: '700', flex: 1 },
+  meta: { fontSize: 13, marginTop: 4 },
+  products: { fontSize: 13, marginTop: 6 },
   amounts: { marginTop: 8, gap: 2 },
-  owed: { fontSize: 16, fontWeight: '800', color: colors.amber, marginTop: 4 },
+  owed: { fontSize: 16, fontWeight: '800', marginTop: 4 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 12 },
   clearBtn: {
     flex: 1,
@@ -352,49 +350,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: colors.green,
-    borderRadius: 10,
     paddingVertical: 12,
     minHeight: 48,
   },
-  clearBtnText: { color: '#fff', fontWeight: '700' },
+  clearBtnText: { fontWeight: '700' },
   partialBtn: {
     paddingHorizontal: 14,
     justifyContent: 'center',
-    borderRadius: 10,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: '#fff',
     minHeight: 48,
   },
-  partialBtnText: { color: colors.primary, fontWeight: '600' },
+  partialBtnText: { fontWeight: '600' },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
   modalCard: {
-    backgroundColor: '#fff',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     padding: 20,
     gap: 10,
     paddingBottom: 28,
   },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
-  modalSub: { fontSize: 14, color: colors.muted, marginBottom: 4 },
-  fieldLabel: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 4 },
+  modalTitle: { fontSize: 18, fontWeight: '700' },
+  modalSub: { fontSize: 14, marginBottom: 4 },
+  fieldLabel: { fontSize: 13, fontWeight: '600', marginTop: 4 },
   input: {
     borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
-    color: colors.text,
     minHeight: 48,
   },
   modalActions: { flexDirection: 'row', gap: 10, marginTop: 8 },
   fullClearLink: { alignItems: 'center', paddingVertical: 8 },
-  fullClearText: { color: colors.green, fontWeight: '700' },
+  fullClearText: { fontWeight: '700' },
 });

@@ -6,11 +6,11 @@
     "scheme": "toshacityowner",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "android": {
       "package": "ke.co.toshacity.owner",
       "adaptiveIcon": {
-        "backgroundColor": "#0D47A1",
+        "backgroundColor": "#5435A5",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -23,7 +23,7 @@
       [
         "expo-notifications",
         {
-          "color": "#0D47A1",
+          "color": "#5435A5",
           "defaultChannel": "default"
         }
       ],

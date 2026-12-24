@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/useApi';
 import { kes, pct, titleCase } from '../../lib/format';
-import { BarChart, Card, colors, Divider, ErrorBox, Loading, Row, Screen, SectionTitle, Segmented } from '../../components/ui';
+import { BarChart, Card, Divider, ErrorBox, Loading, Row, Screen, SectionTitle, Segmented } from '../../components/ui';
+import { useTheme } from '../../theme/ThemeProvider';
 
 const RANGES = [
   { label: '7 days', value: 7 },
@@ -26,12 +27,13 @@ export default function TrendsScreen() {
 }
 
 function Change({ label, item }) {
+  const { colors } = useTheme();
   const up = (item.changePct ?? 0) >= 0;
   return (
     <Card style={styles.changeCard}>
-      <Text style={styles.changeLabel}>{label}</Text>
-      <Text style={styles.changeValue}>{kes(item.current)}</Text>
-      <Text style={[styles.changePct, { color: item.changePct == null ? colors.muted : up ? colors.green : colors.red }]}>
+      <Text style={[styles.changeLabel, { color: colors.muted }]}>{label}</Text>
+      <Text style={[styles.changeValue, { color: colors.text }]}>{kes(item.current)}</Text>
+      <Text style={[styles.changePct, { color: item.changePct == null ? colors.muted : up ? colors.success : colors.danger }]}>
         {pct(item.changePct)} vs before
       </Text>
     </Card>
@@ -39,6 +41,7 @@ function Change({ label, item }) {
 }
 
 function Trends({ data }) {
+  const { colors } = useTheme();
   const { comparison, daily, products, expensesByCategory, range } = data;
   const labelEvery = range.days <= 7 ? 1 : range.days <= 30 ? 5 : 15;
   const chartData = range.days > 30 ? weekly(daily) : daily;
@@ -52,8 +55,8 @@ function Trends({ data }) {
       <View style={styles.changes}>
         <Change label="Expenses" item={comparison.expenses} />
         <Card style={styles.changeCard}>
-          <Text style={styles.changeLabel}>Number of sales</Text>
-          <Text style={styles.changeValue}>{comparison.salesCount.current}</Text>
+          <Text style={[styles.changeLabel, { color: colors.muted }]}>Number of sales</Text>
+          <Text style={[styles.changeValue, { color: colors.text }]}>{comparison.salesCount.current}</Text>
           <Text style={[styles.changePct, { color: colors.muted }]}>{pct(comparison.salesCount.changePct)} vs before</Text>
         </Card>
       </View>
@@ -65,8 +68,8 @@ function Trends({ data }) {
           labelEvery={range.days > 30 ? 2 : labelEvery}
           series={[
             { key: 'salesTotal', color: colors.primary, label: 'Sales' },
-            { key: 'collected', color: '#60A5FA', label: 'Received' },
-            { key: 'expenses', color: '#F59E0B', label: 'Expenses' },
+            { key: 'collected', color: colors.info, label: 'Received' },
+            { key: 'expenses', color: colors.warning, label: 'Expenses' },
           ]}
         />
       </Card>
@@ -93,7 +96,7 @@ function Trends({ data }) {
               label={p.product}
               sub={p.qty > 0 ? `${p.qty} ${p.unit}` : 'No sales'}
               value={kes(p.amount)}
-              valueColor={p.amount === 0 ? colors.red : undefined}
+              valueColor={p.amount === 0 ? colors.danger : undefined}
             />
           ))
         )}
@@ -135,7 +138,7 @@ function weekly(daily) {
 const styles = StyleSheet.create({
   changes: { flexDirection: 'row', gap: 8 },
   changeCard: { flex: 1, padding: 14 },
-  changeLabel: { fontSize: 13, color: colors.muted },
-  changeValue: { fontSize: 18, fontWeight: '800', color: colors.text, marginVertical: 2 },
+  changeLabel: { fontSize: 13 },
+  changeValue: { fontSize: 18, fontWeight: '800', marginVertical: 2 },
   changePct: { fontSize: 12, fontWeight: '600' },
 });

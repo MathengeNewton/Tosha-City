@@ -2,8 +2,9 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import * as SecureStore from 'expo-secure-store';
+import { deleteItem, getItem, setItem } from './storage';
 import { api } from './api';
+import { lightColors } from '../theme/tokens';
 
 const PUSH_TOKEN_KEY = 'toshacity-owner.push-token';
 
@@ -29,7 +30,7 @@ export async function enablePush() {
       // eslint-disable-next-line import/namespace
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#0D47A1',
+      lightColor: lightColors.primary,
     });
   }
 
@@ -54,12 +55,12 @@ export async function enablePush() {
     return { ok: false, message: `Could not get a push token: ${e?.message ?? e}` };
   }
   await api.registerDevice(token, Platform.OS === 'ios' ? 'ios' : 'android');
-  await SecureStore.setItemAsync(PUSH_TOKEN_KEY, token);
+  await setItem(PUSH_TOKEN_KEY, token);
   return { ok: true, message: 'Notifications are on.' };
 }
 
 export async function disablePush() {
-  const token = await SecureStore.getItemAsync(PUSH_TOKEN_KEY);
+  const token = await getItem(PUSH_TOKEN_KEY);
   if (token) {
     try {
       await api.removeDevice(token);
@@ -67,9 +68,9 @@ export async function disablePush() {
       // Still forget it locally; the backend drops dead tokens on the next send.
     }
   }
-  await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY);
+  await deleteItem(PUSH_TOKEN_KEY);
 }
 
 export async function isPushEnabled() {
-  return !!(await SecureStore.getItemAsync(PUSH_TOKEN_KEY));
+  return !!(await getItem(PUSH_TOKEN_KEY));
 }

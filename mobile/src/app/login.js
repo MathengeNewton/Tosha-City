@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
-import { Button, colors, Loading } from '../components/ui';
+import { Button, Input, Loading } from '../components/ui';
+import { useTheme } from '../theme/ThemeProvider';
 
 export default function LoginScreen() {
   const { user, ready, login } = useAuth();
+  const { colors, radius } = useTheme();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,16 +34,15 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.primary }]}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
         <View style={styles.header}>
-          <Text style={styles.brand}>ToshaCity</Text>
-          <Text style={styles.subtitle}>Owner app</Text>
+          <Text style={[styles.brand, { color: colors.onPrimary }]}>ToshaCity</Text>
+          <Text style={[styles.subtitle, { color: colors.heroMuted }]}>Owner app</Text>
         </View>
-        <View style={styles.form}>
-          <Text style={styles.label}>Username or email</Text>
-          <TextInput
-            style={styles.input}
+        <View style={[styles.form, { backgroundColor: colors.card, borderRadius: radius.lg }]}>
+          <Text style={[styles.label, { color: colors.muted }]}>Username or email</Text>
+          <Input
             value={username}
             onChangeText={setUsername}
             autoCapitalize="none"
@@ -49,9 +50,8 @@ export default function LoginScreen() {
             textContentType="username"
             returnKeyType="next"
           />
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
+          <Text style={[styles.label, { color: colors.muted }]}>Password</Text>
+          <Input
             value={password}
             onChangeText={setPassword}
             secureTextEntry
@@ -59,7 +59,7 @@ export default function LoginScreen() {
             returnKeyType="go"
             onSubmitEditing={submit}
           />
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
           <Button title={busy ? 'Logging in…' : 'Log in'} onPress={submit} disabled={busy} />
         </View>
       </KeyboardAvoidingView>
@@ -68,22 +68,12 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.primary },
+  safe: { flex: 1 },
   wrap: { flex: 1, justifyContent: 'center', padding: 24 },
   header: { alignItems: 'center', marginBottom: 32 },
-  brand: { color: '#fff', fontSize: 32, fontWeight: '800' },
-  subtitle: { color: '#BFDBFE', fontSize: 16, marginTop: 4 },
-  form: { backgroundColor: '#fff', borderRadius: 16, padding: 20, gap: 8 },
-  label: { fontSize: 14, color: colors.muted, marginTop: 4 },
-  input: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: colors.text,
-    marginBottom: 4,
-  },
-  error: { color: colors.red, marginVertical: 4 },
+  brand: { fontSize: 32, fontWeight: '800' },
+  subtitle: { fontSize: 16, marginTop: 4 },
+  form: { padding: 20, gap: 8 },
+  label: { fontSize: 14, marginTop: 4 },
+  error: { marginVertical: 4 },
 });

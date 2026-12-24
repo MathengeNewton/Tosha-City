@@ -47,7 +47,7 @@ export class ExpensesController {
 
   @Get()
   @UseGuards(RolesGuard)
-  @Roles(UserRole.ADMIN, UserRole.CASHIER)
+  @Roles(UserRole.ADMIN, UserRole.CASHIER, UserRole.OWNER)
   @ApiOperation({ summary: 'List expenses (optional filters)' })
   @ApiQuery({ name: 'sessionId', required: false, type: Number })
   @ApiQuery({ name: 'startDate', required: false, type: String })

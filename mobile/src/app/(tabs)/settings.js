@@ -2,12 +2,20 @@ import { useEffect, useState } from 'react';
 import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useAuth } from '../../lib/auth';
-import { api, API_URL } from '../../lib/api';
+import { api } from '../../lib/api';
 import { disablePush, enablePush, isPushEnabled } from '../../lib/push';
-import { Button, Card, colors, Row, Screen, SectionTitle } from '../../components/ui';
+import { Button, Card, Row, Screen, SectionTitle, Segmented } from '../../components/ui';
+import { useTheme } from '../../theme/ThemeProvider';
+
+const THEME_OPTIONS = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
 
 export default function SettingsScreen() {
   const { user, logout } = useAuth();
+  const { colors, preference, setPreference } = useTheme();
   const [pushOn, setPushOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
@@ -59,23 +67,35 @@ export default function SettingsScreen() {
         {user?.email ? <Row label="Email" value={user.email} /> : null}
       </Card>
 
+      <SectionTitle>Appearance</SectionTitle>
+      <Card>
+        <Text style={[styles.switchLabel, { color: colors.text }]}>Theme</Text>
+        <Text style={[styles.switchSub, { color: colors.muted }]}>
+          System default follows the phone. Light and Dark stay as you choose.
+        </Text>
+        <View style={{ marginTop: 12 }}>
+          <Segmented options={THEME_OPTIONS} value={preference} onChange={setPreference} />
+        </View>
+      </Card>
+
       <SectionTitle>Notifications</SectionTitle>
       <Card>
         <View style={styles.switchRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.switchLabel}>Evening summary and serious warnings</Text>
-            <Text style={styles.switchSub}>Sent when the day is closed (or at 9 pm) and when a sale is deleted or sold far below price.</Text>
+            <Text style={[styles.switchLabel, { color: colors.text }]}>Evening summary and serious warnings</Text>
+            <Text style={[styles.switchSub, { color: colors.muted }]}>
+              Sent when the day is closed (or at 9 pm) and when a sale is deleted or sold far below price.
+            </Text>
           </View>
           <Switch value={pushOn} onValueChange={togglePush} disabled={busy} trackColor={{ true: colors.primary }} />
         </View>
         {pushOn ? <Button title="Send a test notification" variant="outline" onPress={sendTest} /> : null}
-        {message ? <Text style={styles.message}>{message}</Text> : null}
+        {message ? <Text style={[styles.message, { color: colors.muted }]}>{message}</Text> : null}
       </Card>
 
       <SectionTitle>About</SectionTitle>
       <Card>
         <Row label="App version" value={Constants.expoConfig?.version ?? ''} />
-        <Row label="Server" value={API_URL.replace(/^https?:\/\//, '')} />
       </Card>
 
       <Button title="Log out" variant="outline" onPress={confirmLogout} />
@@ -85,7 +105,7 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  switchLabel: { fontSize: 15, color: colors.text, fontWeight: '600' },
-  switchSub: { fontSize: 12, color: colors.muted, marginTop: 4 },
-  message: { marginTop: 10, color: colors.muted, fontSize: 13 },
+  switchLabel: { fontSize: 15, fontWeight: '600' },
+  switchSub: { fontSize: 12, marginTop: 4 },
+  message: { marginTop: 10, fontSize: 13 },
 });
