@@ -15,8 +15,9 @@ async function bootstrap() {
 
   // Enable CORS
   const allowedOrigins = [
-    'https://admin.toshacity.co.ke', // Production frontend
-    'http://admin.toshacity.co.ke', // Production frontend (HTTP redirect)
+    'https://tosha.mangoseasonlabs.co.ke', // Live dashboard
+    'https://admin.toshacity.co.ke', // Legacy production frontend
+    'http://admin.toshacity.co.ke', // Legacy production frontend (HTTP redirect)
     'http://localhost:3000', // Local development
     'http://localhost:3001', // Alternative local port
     'http://localhost:3015', // Docker frontend port

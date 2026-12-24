@@ -4,7 +4,7 @@ import axios from 'axios';
  * API Configuration
  * Backend API base URL - must be set via NEXT_PUBLIC_API_URL environment variable
  */
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://apis.toshacity.co.ke/api';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://tosha-api.mangoseasonlabs.co.ke/api';
 
 // Create axios instance
 const api = axios.create({

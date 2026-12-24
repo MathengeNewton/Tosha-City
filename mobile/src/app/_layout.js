@@ -24,7 +24,20 @@ export default function RootLayout() {
     <AuthProvider>
       <StatusBar style="light" />
       <NotificationRouter />
-      <Stack screenOptions={{ headerShown: false }} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="login" />
+        <Stack.Screen
+          name="reconciliation"
+          options={{
+            headerShown: true,
+            title: 'Stock check',
+            headerStyle: { backgroundColor: '#0D47A1' },
+            headerTintColor: '#fff',
+            headerTitleStyle: { fontWeight: '700' },
+          }}
+        />
+      </Stack>
     </AuthProvider>
   );
 }

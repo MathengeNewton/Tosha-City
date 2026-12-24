@@ -30,7 +30,16 @@
       "expo-font"
     ],
     "extra": {
-      "apiUrl": "https://apis.toshacity.co.ke/api"
-    }
+      "apiUrl": "https://tosha-api.mangoseasonlabs.co.ke/api",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "227916fe-017c-4315-8508-bc19f078fee0"
+      }
+    },
+    "owner": "wairimukanene"
   }
 }

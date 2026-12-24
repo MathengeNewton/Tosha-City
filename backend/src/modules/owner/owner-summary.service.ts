@@ -162,6 +162,22 @@ export class OwnerSummaryService {
     };
   }
 
+  /** Full product-by-product stock check for the owner app (one entry per session that day). */
+  async getReconciliation(date?: string) {
+    const ymd = parseYmdParam(date, 'date', todayYmdInAppTz());
+    const sessions = await this.sessionRepo.find({
+      where: { date: parseYmdToDate(ymd) },
+      order: { id: 'ASC' },
+    });
+    if (!sessions.length) {
+      return { date: ymd, sessions: [] };
+    }
+    const details = await Promise.all(
+      sessions.map((s) => this.reconciliation.getSessionReconciliation(s.id)),
+    );
+    return { date: ymd, sessions: details };
+  }
+
   async getTrends(daysParam?: string) {
     const days = Math.min(90, Math.max(7, parseInt(daysParam || '30', 10) || 30));
     const to = todayYmdInAppTz();

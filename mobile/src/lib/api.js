@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 export const API_URL = (
   process.env.EXPO_PUBLIC_API_URL ||
   Constants.expoConfig?.extra?.apiUrl ||
-  'https://apis.toshacity.co.ke/api'
+  'https://tosha-api.mangoseasonlabs.co.ke/api'
 ).replace(/\/$/, '');
 
 const KEYS = {
@@ -126,6 +126,8 @@ export const api = {
   login: (username, password) =>
     request('/auth/login', { method: 'POST', body: { username, password }, auth: false }),
   dailySummary: (date) => request(`/owner/daily-summary${date ? `?date=${date}` : ''}`),
+  reconciliation: (date) =>
+    request(`/owner/reconciliation${date ? `?date=${date}` : ''}`),
   alerts: (from, to) => request(`/owner/alerts?from=${from}&to=${to}`),
   trends: (days) => request(`/owner/trends?days=${days}`),
   credit: () => request('/owner/credit'),

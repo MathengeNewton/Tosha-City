@@ -43,6 +43,16 @@ export class OwnerController {
     return this.summary.getDailySummary(date);
   }
 
+  @Get('reconciliation')
+  @ApiOperation({
+    summary:
+      'Full product-by-product stock check (opening/incoming/closing/waste vs sales) for a day (Owner/Admin)',
+  })
+  @ApiQuery({ name: 'date', required: false, type: String, description: 'YYYY-MM-DD, defaults to today' })
+  getReconciliation(@Query('date') date?: string) {
+    return this.summary.getReconciliation(date);
+  }
+
   @Get('alerts')
   @ApiOperation({ summary: 'Warning signs: edits/deletions, low prices, stock shortages, unusual wastage (Owner/Admin)' })
   @ApiQuery({ name: 'from', required: false, type: String, description: 'YYYY-MM-DD, defaults to 6 days before `to`' })

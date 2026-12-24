@@ -21,9 +21,11 @@
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
+    "android": "expo run:android",
     "lint": "expo lint",
-    "build:apk": "npx eas-cli@latest build --platform android --profile preview"
+    "build:apk": "npx eas-cli@latest build --platform android --profile preview",
+    "build:apk:release": "bash scripts/build-release-apk.sh",
+    "build:apk:release:clean": "bash scripts/build-release-apk.sh --clean"
   },
   "private": true,
   "devDependencies": {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/useApi';
@@ -44,12 +44,13 @@ export default function TodayScreen() {
 
       {loading ? <Loading /> : null}
       {error ? <ErrorBox message={error} onRetry={reload} /> : null}
-      {data && !loading && !error ? <Summary data={data} /> : null}
+      {data && !loading && !error ? <Summary data={data} date={date} /> : null}
     </Screen>
   );
 }
 
-function Summary({ data }) {
+function Summary({ data, date }) {
+  const router = useRouter();
   const { sales, collected, expenses, drawer, stockCheck, sessionStatus } = data;
   return (
     <>
@@ -122,6 +123,15 @@ function Summary({ data }) {
             ))}
           </>
         )}
+        {stockCheck ? (
+          <Pressable
+            onPress={() => router.push({ pathname: '/reconciliation', params: { date } })}
+            style={styles.stockLink}
+          >
+            <Text style={styles.stockLinkText}>View full product check</Text>
+            <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+          </Pressable>
+        ) : null}
       </Card>
     </>
   );
@@ -152,4 +162,14 @@ const styles = StyleSheet.create({
   session: { color: '#93C5FD', fontSize: 12, marginTop: 10 },
   stockHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   stockDiff: { fontSize: 18, fontWeight: '700' },
+  stockLink: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  stockLinkText: { color: colors.primary, fontWeight: '700', fontSize: 15 },
 });
